@@ -160,6 +160,7 @@ function goToPage(page) {
   $("videoCard").classList.toggle("hidden", !needsVideo);
   $("cameraControls").classList.toggle("hidden", !needsVideo);
   $("rightCol").style.width = needsVideo ? "380px" : "100%";
+  $("instructionsPanel").classList.toggle("hidden", page !== "cadastros");
 
   ALL_CARD_IDS.forEach((id) => $(id).classList.add("hidden"));
   (TAB_CARDS[page] || []).forEach((id) => $(id).classList.remove("hidden"));
