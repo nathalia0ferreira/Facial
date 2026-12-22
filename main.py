@@ -15,6 +15,7 @@ import os
 import webview
 
 from facial.api import Api
+from facial.barra_titulo import aplicar_tema
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "static", "index.html")
@@ -29,6 +30,8 @@ INDEX_PATH = os.path.join(BASE_DIR, "static", "index.html")
 # nativa do Windows volta, sem afetar nada da lógica de reconhecimento.
 FRAMELESS = False
 
+WINDOW_TITLE = "Reconhecimento Facial"
+
 
 def main() -> None:
     api = Api()
@@ -39,7 +42,7 @@ def main() -> None:
     # easy_drag=False é necessário para que só essa área arraste a janela —
     # caso contrário a janela inteira viraria uma "alça" e nada mais clicaria.
     window = webview.create_window(
-        "Reconhecimento Facial",
+        WINDOW_TITLE,
         INDEX_PATH,
         js_api=api,
         width=1360,
@@ -50,6 +53,12 @@ def main() -> None:
         easy_drag=False if FRAMELESS else True,
     )
     api._window = window
+    if not FRAMELESS:
+        # Barra nativa com as cores do app (--sidebar-bg, --text-muted e
+        # --border de static/style.css), mantendo o comportamento do Windows.
+        window.events.shown += lambda: aplicar_tema(
+            WINDOW_TITLE, fundo="#0d1526", texto="#8b96a8", borda="#243044"
+        )
     # debug abre o DevTools automaticamente; fica desligado no uso normal.
     # Para depurar a interface: $env:FACIAL_DEBUG = "1" antes de rodar.
     webview.start(debug=os.environ.get("FACIAL_DEBUG") == "1")
