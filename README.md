@@ -1,211 +1,117 @@
-# Protótipo — Reconhecimento facial pelo sistema (prova de conceito)
+# Reconhecimento Facial
 
-Protótipo standalone que demonstra a ideia central da proposta: **a webcam
-serve só para capturar a imagem; quem detecta o rosto, gera o "template"
-(embedding) e faz a identificação é o software, não um leitor facial
-dedicado.**
+Aplicativo desktop que cadastra pessoas e as identifica pela webcam ou por foto, em tempo real, rodando só em CPU. Quem detecta o rosto e reconhece a pessoa é o software: a webcam serve apenas para capturar a imagem, sem leitor facial dedicado.
 
-Este código é 100% independente de qualquer sistema de gestão. Não se
-conecta a nenhum, nem usa biblioteca, banco de dados, tela ou credencial
-de terceiros.
-Roda em qualquer máquina com Python e uma webcam (ou até sem webcam, usando
-fotos de teste).
+<!--
+  GIF de demonstração (recomendado, 10 a 15 segundos):
+  grave um cadastro e uma identificação com o ScreenToGif, salve em docs/demo.gif
+  e troque este comentário por:  ![Demonstração do app](docs/demo.gif)
+  Use apenas o seu rosto ou o de pessoas que autorizaram por escrito.
+-->
 
-## O que ele prova
+## Funcionalidades
 
-- Que é possível detectar um rosto e gerar um embedding usando só uma
-  biblioteca aberta (InsightFace, implementação de referência do ArcFace —
-  o mesmo modelo citado na seção 8.3 da proposta) rodando em CPU comum,
-  sem GPU — coerente com os requisitos de hardware da seção 7 da
-  proposta.
-- Que a identificação (busca 1:N por similaridade de cosseno entre
-  embeddings) funciona com um "banco" simples — aqui um arquivo JSON local,
-  que no sistema real seria uma tabela PostgreSQL com a extensão pgvector
-  (seção 4 da proposta).
-- Que cadastro, remoção e identificação têm efeito imediato num banco
-  único — reforçando o benefício da seção 6 ("Atualizações e exclusões de
-  cadastro facial têm efeito imediato, pois o banco é único").
-- Quanto tempo, em milissegundos, cada etapa leva numa máquina comum — para
-  confrontar com a meta de latência da seção 8.4 (p95 < 800ms).
+- **Cadastro guiado pela webcam:** o app só aceita a captura quando a qualidade é boa e junta 5 capturas da mesma pessoa, com 1 segundo de intervalo entre elas, para reconhecer melhor depois.
+- **Cadastro por foto:** a partir de uma imagem do computador.
+- **Identificação contínua** pela webcam ou **por foto**, com a caixa do rosto em verde (identificado) ou vermelho (desconhecido).
+- **Painel de qualidade ao vivo:** iluminação, enquadramento, nitidez, tamanho e ângulo do rosto.
+- **Gestão de pessoas:** busca, filtro por categoria, nova captura para quem já está cadastrado e remoção.
+- **Histórico de identificações** em CSV, com similaridade e tempo de cada tentativa.
 
-## O que ele NÃO faz
+<!--
+  Capturas de tela (opcional): salve em docs/ e troque este comentário por, por exemplo:
+  ![Tela de identificação](docs/identificacao.png)
+  ![Cadastro guiado](docs/cadastro.png)
+-->
 
-- Não envia nenhum comando para catraca, placa ou leitor facial.
-- Não acessa nenhum banco de dados real de alunos.
-- Não é o código de produção — é uma prova de conceito para validar a
-  arquitetura antes de qualquer decisão de implementação.
+## Como funciona
+
+1. A interface (HTML/JS dentro de uma janela desktop) captura um quadro da webcam e envia ao Python.
+2. O **InsightFace** detecta o rosto e gera um *embedding*: um vetor de 512 números que representa o rosto.
+3. O módulo de qualidade avalia se a imagem serve para cadastro (luz, nitidez, tamanho, enquadramento e ângulo frontal).
+4. Na identificação, o embedding é comparado com **todos** os cadastrados (busca 1:N) por **similaridade de cosseno**. Acima do limiar, a pessoa é reconhecida.
+
+O modelo `buffalo_sc` foi escolhido por ser leve e rodar bem em PCs comuns, sem GPU.
+
+## Decisões técnicas
+
+- **Biometria cifrada (LGPD):** embeddings faciais são dado pessoal sensível. O banco é gravado cifrado com a **DPAPI do Windows**, amarrada à conta do usuário. Não existe arquivo de chave que possa vazar ou ir parar no repositório.
+- **Direito à exclusão:** remover uma pessoa apaga o cadastro **e** as linhas dela no histórico.
+- **Gravação atômica e concorrência:** o banco é salvo em arquivo temporário e trocado de uma vez (`os.replace`), protegido por trava. Uma queda no meio da gravação não corrompe os cadastros, e chamadas simultâneas da interface não sobrescrevem umas às outras.
+- **Cadastro sem duplicidade:** na interface, um nome repetido é recusado, para não misturar rostos de pessoas diferentes nem duplicar capturas com um clique duplo. Pela linha de comando, um nome que já existe recebe a nova captura.
+- **Várias capturas por pessoa:** cada nova captura soma ao cadastro em vez de substituir, o que melhora o reconhecimento com luz e ângulos diferentes.
+- **Comportamento de app desktop:** barra de título nativa do Windows nas cores do app, janela ajustada à tela e câmera liberada só para a própria página do app, sem pedir permissão como se fosse um site.
+- **Dependências com versões fixas**, para que uma atualização de biblioteca não quebre o app sem aviso.
+
+## Tecnologias
+
+| Área | Tecnologia |
+| --- | --- |
+| Linguagem | Python |
+| Reconhecimento facial | InsightFace (ArcFace), ONNX Runtime em CPU |
+| Visão computacional | OpenCV, NumPy |
+| Interface | HTML, CSS e JavaScript em janela desktop com pywebview (WebView2) |
+| Segurança | DPAPI do Windows via `ctypes`, sem dependência extra |
 
 ## Estrutura
 
 ```
-Facial/
-├── main.py               # abre o aplicativo com janela (cadastrar/remover/identificar)
+├── main.py               # abre o aplicativo
 ├── abrir.bat             # atalho: dois cliques abrem o app (Windows)
 ├── requirements.txt      # dependências com versões fixas
 ├── facial/               # código do app
 │   ├── api.py            # funções Python chamadas pela interface
-│   ├── face_engine.py    # carrega o InsightFace e extrai o embedding de um rosto
-│   ├── matching.py       # salva/compara/remove embeddings (equivalente ao pgvector)
-│   ├── quality.py        # avalia iluminação, enquadramento, nitidez e ângulo do rosto
-│   ├── historico.py      # grava o histórico de identificações em CSV
-│   ├── dpapi.py          # cifra o banco com a criptografia da conta do Windows
-│   └── janela.py         # centraliza a janela e pinta a barra de título
-├── static/               # interface do app (index.html, app.js, style.css)
-├── scripts/
-│   ├── enroll.py         # cadastra ou remove um rosto por linha de comando
-│   └── recognize.py      # identifica um rosto por linha de comando e mede o tempo
-├── tests/
-│   └── test_matching.py  # testa a lógica de comparação com dados sintéticos
-├── db/templates.json     # "banco" local, cifrado, gerado ao cadastrar (fora do git)
-└── logs/identificacoes.csv  # histórico de identificações (fora do git)
+│   ├── face_engine.py    # carrega o InsightFace e extrai o embedding
+│   ├── matching.py       # salva, compara e remove embeddings
+│   ├── quality.py        # avalia a qualidade da imagem do rosto
+│   ├── historico.py      # histórico de identificações em CSV
+│   ├── dpapi.py          # cifra o banco com a conta do Windows
+│   └── janela.py         # ajustes da janela nativa
+├── static/               # interface (index.html, app.js, style.css)
+├── scripts/              # cadastro e identificação por linha de comando
+└── tests/                # testes automatizados
 ```
-
-## Histórico de identificações (para estudo/calibração)
-
-Toda vez que o app identifica alguém pela webcam (contínuo, a cada ~1,5s) ou
-por foto, uma linha é adicionada em `logs/identificacoes.csv`. Ao remover
-uma pessoa, as linhas dela são apagadas do histórico. Colunas:
-
-| coluna | significado |
-| --- | --- |
-| `timestamp` | data/hora da tentativa |
-| `origem` | `webcam` ou `foto` |
-| `resultado` | `identificado`, `nao_identificado` ou `sem_rosto` |
-| `nome` | pessoa identificada (vazio se não identificado/sem rosto) |
-| `similaridade` | melhor similaridade de cosseno encontrada (vazio se sem rosto) |
-| `limiar` | o `DEFAULT_THRESHOLD` usado na comparação, para referência |
-| `faces_detectadas` | quantos rostos havia na cena |
-| `tempo_ms` | tempo total da identificação, em milissegundos |
-
-Esse arquivo é um CSV simples — abre direto no Excel/Google Sheets para
-analisar, por exemplo: distribuição de similaridade por pessoa (para
-calibrar o limiar da seção 8.3 da proposta), taxa de falso negativo, ou
-tempo médio de identificação frente à meta de latência (seção 8.4, p95 <
-800ms).
-
-O arquivo fica em `logs/identificacoes.csv`, dentro da pasta do protótipo.
-
-## Privacidade (LGPD)
-
-Embeddings faciais são dado biométrico, ou seja, dado pessoal sensível
-(LGPD, art. 5º, II, e art. 11). Por isso:
-
-- `db/templates.json` é gravado **cifrado** com a DPAPI do Windows, amarrada
-  à conta do usuário. Não existe arquivo de chave. Consequência: o banco só
-  abre na mesma conta do Windows, no mesmo PC. Copiar a pasta para outro
-  computador não leva os cadastros junto. Um banco antigo em JSON puro é
-  cifrado automaticamente na primeira abertura.
-- Remover uma pessoa apaga o cadastro **e** as linhas dela no histórico.
-- `db/`, `logs/` e `test_images/` estão no `.gitignore`: dados reais nunca
-  devem ir para o repositório. Quem clonar começa com o banco vazio.
-- Ainda falta, para uso real: registro de consentimento de cada pessoa e
-  definição formal de prazo de retenção do histórico.
-
-## Se o app não identifica ninguém pela webcam
-
-1. **Confira a barra de status** (rodapé da janela): "Modelo" precisa
-   mostrar `InsightFace buffalo_sc (CPU)` (não "carregando..." nem "erro"),
-   e "Webcam" precisa mostrar `ativa`.
-2. **Escolha a câmera certa.** Em PCs com mais de uma câmera (webcam
-   interna do notebook + webcam USB, por exemplo), o app pode abrir a
-   câmera errada. Use o menu **"Câmera"** acima do vídeo para escolher
-   entre as câmeras detectadas, ou clique em **"Atualizar lista"** para
-   procurar de novo. Se você trocar de câmera enquanto a identificação
-   está rodando, ela reinicia automaticamente já na câmera escolhida.
-3. **Confira o painel de diagnóstico** abaixo do vídeo: se "Status" ficar
-   sempre em "Nenhum rosto detectado", o problema é a captura em si
-   (ângulo, iluminação, câmera errada) — não o reconhecimento. Se aparecer
-   "NÃO IDENTIFICADO" com uma similaridade baixa, é a etapa seguinte: o
-   rosto está sendo detectado, mas não bate com ninguém cadastrado (pode
-   ser que a pessoa não esteja cadastrada, ou o cadastro tenha sido feito
-   com iluminação/ângulo muito diferente do teste).
-4. Tem pelo menos uma pessoa em **"Pessoas cadastradas"**? Sem cadastro,
-   não há com o que comparar.
 
 ## Como rodar
 
-1. Instalar as dependências (Python 3.9+):
+Requisitos: Windows 10 ou 11, Python 3.14 e uma webcam (ou fotos para testar).
 
-   ```
-   pip install -r requirements.txt
-   ```
+```
+pip install -r requirements.txt
+python main.py
+```
 
-2. **Opção recomendada — aplicativo com janela**, sem usar linha de comando:
+No Windows, também dá para abrir com dois cliques em `abrir.bat`, que instala as dependências e abre o app.
 
-   - Dando dois cliques em `abrir.bat` (Windows) — ele confere o Python,
-     limpa cache antigo, instala o que faltar e já abre o app; ou
-   - Rodando `python main.py` diretamente.
+Na primeira execução, o InsightFace baixa o modelo `buffalo_sc` (precisa de internet só nessa vez).
 
-   Abre um programa com preview da webcam, botões para cadastrar (pela
-   webcam ou por uma foto), **remover** uma pessoa já cadastrada (seleciona
-   na lista e clica em "Remover selecionado(a)", com confirmação) e
-   identificar (contínuo pela webcam, ou por foto). Durante a identificação,
-   uma caixa é desenhada ao redor do rosto detectado (verde = identificado,
-   vermelho = não identificado), e um painel de diagnóstico abaixo do vídeo
-   mostra Status, Nome, Similaridade, Limiar, Faces detectadas e Tempo de
-   cada identificação — útil para acompanhar o comportamento do modelo.
-   A barra inferior mostra Modelo, Webcam, Resolução, FPS e quantas pessoas
-   estão no banco. Não há ícones/emoji na interface — só texto e cor.
+Linha de comando, a partir da pasta do projeto:
 
-   O título da janela mostra a versão do app (ex.: `[v8 ...]`) — use isso
-   para confirmar que está rodando a versão mais recente, caso exista mais
-   de uma cópia desta pasta no computador.
+```
+python -m scripts.enroll --name "Fulano" --image caminho/para/foto.jpg
+python -m scripts.enroll --remove "Fulano"
+python -m scripts.recognize --webcam
+```
 
-3. **Opção alternativa — linha de comando**, útil para automatizar testes:
-   (rode a partir da pasta raiz do projeto, onde fica o `main.py`)
+## Testes
 
-   ```
-   python -m scripts.enroll --name "Fulano" --image caminho/para/foto.jpg
-   # ou, usando a webcam:
-   python -m scripts.enroll --name "Fulano" --webcam
+```
+python -m tests.test_matching
+```
 
-   # remover um cadastro:
-   python -m scripts.enroll --remove "Fulano"
+Os testes usam vetores sintéticos (sem rostos reais) e cobrem: reconhecimento da mesma pessoa, rejeição de desconhecidos, soma de capturas, recusa de nome repetido, cadastros simultâneos, gravação via arquivo temporário, criptografia do banco, migração do formato antigo e exclusão do histórico ao remover uma pessoa.
 
-   python -m scripts.recognize --image caminho/para/foto_teste.jpg
-   # ou, identificação contínua pela webcam:
-   python -m scripts.recognize --webcam
-   ```
+## Limitações e próximos passos
 
-Na primeira execução (tanto pelo app quanto pelos scripts), o
-InsightFace baixa automaticamente o modelo `buffalo_sc` (pack leve, ~poucos
-MB, escolhido por rodar bem em CPU) — é necessário ter internet nesse
-primeiro momento. Depois disso, o modelo fica em cache local e as próximas
-execuções não precisam mais baixar nada.
+- O limiar de similaridade (`0.45`) é um ponto de partida e precisa ser calibrado com fotos reais antes de uso em produção.
+- As telas de **Configurações** e **Relatórios** estão em construção.
+- Para uso real, falta registrar o consentimento de cada pessoa e definir um prazo de retenção do histórico.
+- A criptografia usa a DPAPI, então o app é feito para Windows. O banco só abre na mesma conta do Windows em que foi criado.
 
-## Se as mudanças não parecerem aparecer
+## Privacidade
 
-- Confirme, no título da janela do app, se a versão bate com a mais
-  recente informada.
-- Se você tiver mais de uma cópia desta pasta no computador, garanta que
-  está abrindo o `abrir.bat`/`main.py` da cópia certa.
-- O `abrir.bat` já apaga automaticamente a pasta `__pycache__` (bytecode
-  Python compilado) antes de rodar, para nunca executar uma versão antiga
-  em cache. Se estiver rodando `python main.py` manualmente e algo parecer
-  desatualizado, apague a pasta `__pycache__` manualmente e tente de novo.
+Nenhum dado pessoal vai para o repositório: `db/`, `logs/` e `test_images/` estão no `.gitignore`. Quem clonar o projeto começa com o banco vazio.
 
-## O que já foi validado (e onde)
+## Autoria
 
-- **Lógica de cadastro/remoção/comparação de embeddings** (`facial/matching.py`):
-  testada com vetores sintéticos em `tests/test_matching.py` — confirma que uma
-  nova captura da mesma pessoa é reconhecida, que uma pessoa desconhecida
-  não bate com ninguém, que novas capturas de uma pessoa se somam às
-  anteriores, que um cadastro novo com nome já existente é recusado, que
-  cadastros simultâneos não se perdem, e que remover uma pessoa a tira do banco e de futuras buscas.
-  Rodar da raiz do projeto com `python -m tests.test_matching`.
-- **Correção sintática de todo o código** (`main.py`, `facial/`, `scripts/`, `tests/`): verificada com `python -m py_compile`.
-- **Detecção de rosto + geração de embedding real (InsightFace) + captura
-  por webcam**: essa parte depende do download do modelo pré-treinado na
-  primeira execução, o que exige uma máquina com acesso normal à internet
-  (num PC de academia comum isso funciona sem problema). Não foi possível
-  validar esse passo especificamente no ambiente usado para preparar este
-  protótipo, que tem acesso à internet restrito. Recomenda-se rodar o
-  aplicativo numa máquina qualquer, com internet, antes da apresentação da
-  proposta, para confirmar os tempos reais de ponta a ponta.
-
-## Calibração do limiar
-
-`matching.py` usa `DEFAULT_THRESHOLD = 0.45` como ponto de partida. Esse
-valor precisa ser calibrado com fotos reais (mesma pessoa em ângulos/luzes
-diferentes vs. pessoas diferentes) antes de qualquer uso além deste
-protótipo — ponto já sinalizado na seção 8.3 da proposta.
+Desenvolvido por [Nathália Ferreira](https://github.com/nathalia0ferreira).
