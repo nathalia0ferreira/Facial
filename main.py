@@ -15,7 +15,7 @@ import os
 import webview
 
 from facial.api import Api
-from facial.barra_titulo import aplicar_tema
+from facial.janela import aplicar_tema, centralizar
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "static", "index.html")
@@ -53,6 +53,7 @@ def main() -> None:
         easy_drag=False if FRAMELESS else True,
     )
     api._window = window
+    window.events.shown += lambda: centralizar(WINDOW_TITLE)
     if not FRAMELESS:
         # Barra nativa com as cores do app (--sidebar-bg, --text-muted e
         # --border de static/style.css), mantendo o comportamento do Windows.

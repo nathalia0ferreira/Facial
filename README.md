@@ -48,7 +48,8 @@ Facial/
 │   ├── matching.py       # salva/compara/remove embeddings (equivalente ao pgvector)
 │   ├── quality.py        # avalia iluminação, enquadramento, nitidez e ângulo do rosto
 │   ├── historico.py      # grava o histórico de identificações em CSV
-│   └── dpapi.py          # cifra o banco com a criptografia da conta do Windows
+│   ├── dpapi.py          # cifra o banco com a criptografia da conta do Windows
+│   └── janela.py         # centraliza a janela e pinta a barra de título
 ├── static/               # interface do app (index.html, app.js, style.css)
 ├── scripts/
 │   ├── enroll.py         # cadastra ou remove um rosto por linha de comando

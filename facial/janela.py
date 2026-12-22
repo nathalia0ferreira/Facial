@@ -1,6 +1,7 @@
 """
-barra_titulo.py — pinta a barra de título NATIVA do Windows com as cores do
-app (static/style.css), em vez de trocar por uma barra desenhada em HTML.
+janela.py — ajustes da janela nativa do Windows: centralizar na tela e pintar
+a barra de título NATIVA com as cores do app (static/style.css), em vez de
+trocar por uma barra desenhada em HTML.
 
 A barra nativa mantém tudo o que o Windows faz sozinho (arrastar, encaixar
 nas bordas, duplo clique para maximizar, redimensionar); só a cor muda.
@@ -46,6 +47,47 @@ def _find_own_window(title: str) -> int:
 
     user32.EnumWindows(callback, 0)
     return found[0] if found else 0
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+def centralizar(title: str) -> bool:
+    """Centraliza a janela na área útil (sem a barra de tarefas) do monitor
+    em que ela está. Tudo em pixels físicos, então funciona com qualquer
+    escala de tela. Se a janela não couber (tela pequena ou escala alta),
+    abre maximizada em vez de ficar cortada para fora da tela.
+    Retorna False se a janela não foi achada."""
+    hwnd = _find_own_window(title)
+    if not hwnd:
+        return False
+    user32 = ctypes.windll.user32
+    _MONITOR_DEFAULTTONEAREST = 2
+    info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+    monitor = user32.MonitorFromWindow(wintypes.HWND(hwnd), _MONITOR_DEFAULTTONEAREST)
+    if not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+        return False
+    rect = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
+    win_w, win_h = rect.right - rect.left, rect.bottom - rect.top
+    work = info.rcWork
+    work_w, work_h = work.right - work.left, work.bottom - work.top
+    if win_w > work_w or win_h > work_h:
+        _SW_MAXIMIZE = 3
+        user32.ShowWindow(wintypes.HWND(hwnd), _SW_MAXIMIZE)
+        return True
+    x = work.left + (work_w - win_w) // 2
+    y = work.top + (work_h - win_h) // 2
+    _SWP_NOSIZE, _SWP_NOZORDER = 0x0001, 0x0004
+    return bool(user32.SetWindowPos(
+        wintypes.HWND(hwnd), None, x, y, 0, 0, _SWP_NOSIZE | _SWP_NOZORDER
+    ))
 
 
 def aplicar_tema(title: str, fundo: str, texto: str, borda: str) -> bool:
