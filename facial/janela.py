@@ -119,6 +119,46 @@ def aplicar_tema(title: str, fundo: str, texto: str, borda: str) -> bool:
     return True
 
 
+class _WtaOptions(ctypes.Structure):
+    _fields_ = [("dwFlags", wintypes.DWORD), ("dwMask", wintypes.DWORD)]
+
+
+def ocultar_titulo_e_icone(title: str) -> bool:
+    """Não desenha o ícone nem o texto na barra de título. O título continua
+    existindo para a barra de tarefas e o Alt+Tab; só some da barra."""
+    hwnd = _find_own_window(title)
+    if not hwnd:
+        return False
+    _WTA_NONCLIENT = 1
+    _WTNCA_NODRAWCAPTION, _WTNCA_NODRAWICON = 0x1, 0x2
+    flags = _WTNCA_NODRAWCAPTION | _WTNCA_NODRAWICON
+    opts = _WtaOptions(flags, flags)
+    result = ctypes.windll.uxtheme.SetWindowThemeAttribute(
+        wintypes.HWND(hwnd), _WTA_NONCLIENT, ctypes.byref(opts), ctypes.sizeof(opts)
+    )
+    # Nesta janela o Windows ignora NODRAWICON; trocar o ícone PEQUENO (o da
+    # barra) por um transparente resolve. O ícone grande, usado na barra de
+    # tarefas e no Alt+Tab, não muda.
+    _set_blank_small_icon(hwnd)
+    return result == 0  # S_OK
+
+
+_blank_icon = None  # mantido vivo enquanto a janela existir
+
+
+def _set_blank_small_icon(hwnd: int) -> None:
+    global _blank_icon
+    user32 = ctypes.windll.user32
+    user32.CreateIcon.restype = wintypes.HICON
+    if _blank_icon is None:
+        size = 16
+        and_mask = (ctypes.c_ubyte * (size * size // 8))(*([0xFF] * (size * size // 8)))
+        xor_mask = (ctypes.c_ubyte * (size * size // 8))()
+        _blank_icon = user32.CreateIcon(None, size, size, 1, 1, and_mask, xor_mask)
+    _WM_SETICON, _ICON_SMALL = 0x0080, 0
+    user32.SendMessageW(wintypes.HWND(hwnd), _WM_SETICON, _ICON_SMALL, _blank_icon)
+
+
 assert _colorref("#0d1526") == 0x0026150D  # autoteste da conversão de cor
 
 

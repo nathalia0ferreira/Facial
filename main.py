@@ -15,7 +15,12 @@ import os
 import webview
 
 from facial.api import Api
-from facial.janela import aplicar_tema, centralizar, liberar_camera_local
+from facial.janela import (
+    aplicar_tema,
+    centralizar,
+    liberar_camera_local,
+    ocultar_titulo_e_icone,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "static", "index.html")
@@ -60,6 +65,7 @@ def main() -> None:
         window.events.shown += lambda: aplicar_tema(
             WINDOW_TITLE, fundo="#0d1526", texto="#8b96a8", borda="#243044"
         )
+        window.events.shown += lambda: ocultar_titulo_e_icone(WINDOW_TITLE)
     liberar_camera_local()
     # debug abre o DevTools automaticamente; fica desligado no uso normal.
     # Para depurar a interface: $env:FACIAL_DEBUG = "1" antes de rodar.
