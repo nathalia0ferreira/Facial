@@ -1,7 +1,7 @@
 # Dados pessoais e biométricos (LGPD): nunca versionar
-Reconhecimento Facial/db/
-Reconhecimento Facial/logs/
-Reconhecimento Facial/test_images/*
+db/
+logs/
+test_images/*
 *.tmp
 
 # Python

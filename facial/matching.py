@@ -25,9 +25,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-import dpapi
+from facial import dpapi
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "db", "templates.json")
+# Dados ficam na raiz do projeto (db/), fora do pacote e fora do git.
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(PROJECT_DIR, "db", "templates.json")
 
 # Limiar de similaridade (cosseno). Embeddings do ArcFace/InsightFace, quando
 # normalizados, tipicamente usam algo entre 0.35 e 0.55 como limiar — precisa

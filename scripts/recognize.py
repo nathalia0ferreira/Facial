@@ -10,8 +10,8 @@ Também mede o tempo gasto em cada etapa, para permitir validar a meta de
 latência da seção 8.4 da proposta (p95 < 800ms) num PC comum, sem GPU.
 
 Uso:
-    python recognize.py --image caminho/para/foto_teste.jpg
-    python recognize.py --webcam
+    python -m scripts.recognize --image caminho/para/foto_teste.jpg
+    python -m scripts.recognize --webcam
 """
 
 import argparse
@@ -20,8 +20,8 @@ import time
 
 import cv2
 
-from face_engine import FaceEngine
-from matching import DEFAULT_THRESHOLD, find_best_match
+from facial.face_engine import FaceEngine
+from facial.matching import DEFAULT_THRESHOLD, find_best_match
 
 
 def main() -> None:

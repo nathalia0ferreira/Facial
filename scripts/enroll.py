@@ -7,9 +7,9 @@ real, esse embedding seria uma linha numa tabela PostgreSQL com pgvector,
 em vez de um JSON local — a lógica de extração e comparação é a mesma.
 
 Uso:
-    python enroll.py --name "Fulano de Tal" --image caminho/para/foto.jpg
-    python enroll.py --name "Fulano de Tal" --webcam
-    python enroll.py --remove "Fulano de Tal"
+    python -m scripts.enroll --name "Fulano de Tal" --image caminho/para/foto.jpg
+    python -m scripts.enroll --name "Fulano de Tal" --webcam
+    python -m scripts.enroll --remove "Fulano de Tal"
 """
 
 import argparse
@@ -17,9 +17,9 @@ import sys
 
 import cv2
 
-from face_engine import FaceEngine
-from logs import remove_person_logs
-from matching import enroll, remove
+from facial.face_engine import FaceEngine
+from facial.historico import remove_person_logs
+from facial.matching import enroll, remove
 
 
 def main() -> None:

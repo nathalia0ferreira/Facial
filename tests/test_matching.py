@@ -10,7 +10,7 @@ pessoa deve ACUMULAR embeddings (não substituir); remover uma pessoa deve
 tirá-la de futuras buscas; e o formato antigo do banco (um embedding por
 pessoa) continua sendo lido corretamente.
 
-Rodar com: python test_matching.py
+Rodar da raiz do projeto com: python -m tests.test_matching
 """
 
 import csv
@@ -20,7 +20,7 @@ import tempfile
 
 import numpy as np
 
-import matching
+from facial import historico, matching
 
 
 def _random_unit_vector(dim: int, seed: int) -> np.ndarray:
@@ -152,17 +152,16 @@ def run_tests() -> None:
             print("[--] DPAPI indisponível fora do Windows: teste de criptografia pulado")
 
         # Teste 12: remover pessoa apaga só as linhas dela do histórico
-        import logs
-        logs.LOG_DIR = tmp
-        logs.LOG_PATH = os.path.join(tmp, "identificacoes.csv")
-        logs.log_identification("webcam", "identificado", "Ana", 0.9, 0.45, 1, 10.0)
-        logs.log_identification("webcam", "identificado", "Bruno", 0.8, 0.45, 1, 10.0)
-        logs.log_identification("foto", "identificado", "Ana", 0.7, 0.45, 1, 10.0)
-        assert logs.remove_person_logs("Ana") == 2
-        with open(logs.LOG_PATH, newline="", encoding="utf-8") as f:
+        historico.LOG_DIR = tmp
+        historico.LOG_PATH = os.path.join(tmp, "identificacoes.csv")
+        historico.log_identification("webcam", "identificado", "Ana", 0.9, 0.45, 1, 10.0)
+        historico.log_identification("webcam", "identificado", "Bruno", 0.8, 0.45, 1, 10.0)
+        historico.log_identification("foto", "identificado", "Ana", 0.7, 0.45, 1, 10.0)
+        assert historico.remove_person_logs("Ana") == 2
+        with open(historico.LOG_PATH, newline="", encoding="utf-8") as f:
             nomes = [r["nome"] for r in csv.DictReader(f)]
         assert nomes == ["Bruno"], f"histórico deveria manter só Bruno, obtido {nomes}"
-        assert logs.remove_person_logs("Ninguém") == 0
+        assert historico.remove_person_logs("Ninguém") == 0
         print("[OK] Remover pessoa apaga só as linhas dela do histórico")
 
     print("\nTodos os testes de lógica de matching passaram.")

@@ -22,10 +22,10 @@ from typing import Optional
 import cv2
 import numpy as np
 
-import quality
-from face_engine import FaceEngine
-from logs import log_identification, read_logs, remove_person_logs
-from matching import DEFAULT_THRESHOLD, enroll, enroll_new, find_best_match, load_db, remove
+from facial import quality
+from facial.face_engine import FaceEngine
+from facial.historico import log_identification, read_logs, remove_person_logs
+from facial.matching import DEFAULT_THRESHOLD, enroll, enroll_new, find_best_match, load_db, remove
 
 APP_VERSION = "v15"
 MODEL_NAME = "buffalo_sc"

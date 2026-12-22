@@ -11,9 +11,9 @@ echo.
 REM Remove cache de bytecode compilado, para garantir que o Python sempre
 REM rode a versao mais recente dos arquivos .py (evita rodar codigo antigo
 REM em cache mesmo depois de os arquivos terem sido atualizados).
-if exist __pycache__ (
-    echo Limpando cache antigo...
-    rmdir /s /q __pycache__
+echo Limpando cache antigo...
+for %%D in (__pycache__ facial\__pycache__ scripts\__pycache__ tests\__pycache__) do (
+    if exist "%%D" rmdir /s /q "%%D"
 )
 
 where python >nul 2>nul

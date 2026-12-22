@@ -1,5 +1,5 @@
 """
-logs.py — grava um histórico de identificações em CSV, para estudo/calibração
+historico.py — grava um histórico de identificações em CSV, para estudo/calibração
 posterior (ex.: escolher um limiar melhor, comparar tempos de resposta,
 ver quantos "não identificados" a pessoa certa teve, etc.).
 
@@ -16,7 +16,9 @@ import threading
 from datetime import datetime
 from typing import Optional
 
-LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
+# Dados ficam na raiz do projeto (logs/), fora do pacote e fora do git.
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOG_DIR = os.path.join(PROJECT_DIR, "logs")
 LOG_PATH = os.path.join(LOG_DIR, "identificacoes.csv")
 
 FIELDNAMES = [
