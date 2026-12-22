@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8" />
+<link rel="icon" href="data:," />
+<title>Reconhecimento Facial</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ============ BARRA DE TÍTULO (custom, substitui a nativa do Windows) ============ -->
+  <div class="titlebar" id="titlebar">
+    <div class="titlebar-drag pywebview-drag-region">
+      <svg class="titlebar-icon" viewBox="0 0 24 24" width="14" height="14" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" />
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+      <span class="titlebar-title">Reconhecimento Facial</span>
+    </div>
+    <div class="titlebar-controls">
+      <button class="titlebar-btn" id="btnMinimize" title="Minimizar" aria-label="Minimizar">
+        <svg viewBox="0 0 12 12" width="12" height="12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+      </button>
+      <button class="titlebar-btn" id="btnMaximize" title="Maximizar" aria-label="Maximizar">
+        <svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+      </button>
+      <button class="titlebar-btn titlebar-close" id="btnClose" title="Fechar" aria-label="Fechar">
+        <svg viewBox="0 0 12 12" width="12" height="12">
+          <line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          <line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+<div id="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <nav class="nav">
+      <button class="nav-item" data-page="identificacao">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" />
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </span>
+        <span class="nav-label">Identificação</span>
+      </button>
+      <button class="nav-item" data-page="cadastros">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+        </span>
+        <span class="nav-label">Cadastros</span>
+      </button>
+      <button class="nav-item" data-page="configuracoes">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </span>
+        <span class="nav-label">Configurações</span>
+      </button>
+      <button class="nav-item" data-page="logs">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
+            <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
+          </svg>
+        </span>
+        <span class="nav-label">Logs</span>
+      </button>
+      <button class="nav-item" data-page="relatorios">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+        </span>
+        <span class="nav-label">Relatórios</span>
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="status-pill">
+        <span class="dot" id="sidebarDot">●</span>
+        <span id="sidebarStatusText">Iniciando...</span>
+      </div>
+      <div class="sidebar-version" id="sidebarVersion">v15</div>
+    </div>
+  </aside>
+
+  <!-- ============ CONTEÚDO ============ -->
+  <div class="content">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="header-left">
+        <div class="title">Reconhecimento Facial</div>
+        <div class="subtitle-row">
+          <span class="subtitle">Protótipo</span>
+          <span class="badge badge-accent" id="headerVersion">v15</span>
+        </div>
+      </div>
+      <div class="header-right" id="cameraControls">
+        <div class="camera-select" id="cameraSelect">
+          <svg class="camera-select-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <span class="camera-select-label" id="cameraSelectLabel">Procurando câmeras...</span>
+          <span class="camera-select-chevron">▾</span>
+          <div class="camera-select-menu hidden" id="cameraSelectMenu"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Página: Captura (Identificação / Cadastros / Logs compartilham esta página) -->
+    <main class="pages">
+      <section class="page" id="page-captura">
+        <div class="top-row">
+
+          <!-- Card de vídeo (só aparece em Identificação/Cadastros) -->
+          <div class="video-card card" id="videoCard">
+            <h3 class="card-title">Captura por webcam</h3>
+            <div class="video-row">
+              <div class="video-display">
+                <video id="video" autoplay playsinline muted></video>
+                <img id="photoPreview" class="hidden" alt="Foto para identificação" />
+                <canvas id="overlay"></canvas>
+                <div class="video-placeholder" id="videoPlaceholder">
+                  Câmera parada.<br />Inicie um cadastro ou a identificação.
+                </div>
+                <div class="face-chip hidden" id="faceChip">Face detectada</div>
+                <button class="photo-preview-close hidden" id="photoPreviewClose" title="Voltar para a câmera">✕ Voltar para câmera</button>
+                <div class="quality-panel">
+                  <h4>Qualidade</h4>
+                  <div class="q-row"><span>Iluminação</span><strong id="qIlum">—</strong></div>
+                  <div class="q-row"><span>Rosto enquadrado</span><strong id="qEnquad">—</strong></div>
+                  <div class="q-row"><span>Nitidez</span><strong id="qNitidez">—</strong></div>
+                  <div class="q-row"><span>Tamanho</span><strong id="qTamanho">—</strong></div>
+                  <div class="q-row"><span>Ângulo</span><strong id="qAngulo">—</strong></div>
+                  <div class="instructions" id="instructionsPanel">
+                    <h4>Instruções</h4>
+                    <p>• Mantenha o rosto centralizado</p>
+                    <p>• Olhe diretamente para a câmera</p>
+                    <p>• Evite óculos escuros e bonés</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="hint-bar" id="hintBar">Aguardando ação.</div>
+            <div class="capturas-row hidden" id="capturasRow">
+              <div class="capturas-title" id="capturasTitle">Capturas (0/5)</div>
+              <div class="capturas-slots" id="capturasSlots"></div>
+            </div>
+          </div>
+
+          <!-- Coluna direita: cards variam conforme a aba -->
+          <div class="right-col" id="rightCol">
+
+            <!-- Cadastrar pessoa (só na aba Cadastros) -->
+            <div class="card" id="cadastroCard">
+              <h3 class="card-title">Cadastrar pessoa</h3>
+              <div class="card-body" id="cadastroBody"></div>
+            </div>
+
+            <!-- Identificação rápida (só na aba Identificação) -->
+            <div class="card" id="identificacaoCard">
+              <h3 class="card-title">Identificação rápida</h3>
+              <div class="card-body">
+                <p class="muted small">Compara o rosto capturado com as pessoas cadastradas.</p>
+                <button class="btn btn-primary btn-block" id="identBtn">Iniciar identificação</button>
+                <a href="#" class="link small" id="identByPhotoLink">ou identificar por foto...</a>
+                <div class="ident-result hidden" id="identResult">
+                  <div class="ident-result-name" id="identResultName">—</div>
+                  <div class="ident-result-meta" id="identResultMeta"></div>
+                  <div class="ident-result-access" id="identResultAccess"></div>
+                </div>
+                <div class="ident-status" id="identStatus">Identificação parada</div>
+              </div>
+            </div>
+
+            <!-- Pessoas cadastradas (só na aba Cadastros) -->
+            <div class="card" id="pessoasCard">
+              <h3 class="card-title">Pessoas cadastradas</h3>
+              <div class="card-body">
+                <input type="text" class="text-input" id="peopleSearch" placeholder="Buscar por nome..." />
+                <select class="text-input" id="peopleFilter">
+                  <option value="Todos">Todos</option>
+                  <option value="Aluno">Aluno</option>
+                  <option value="Funcionário">Funcionário</option>
+                  <option value="Visitante">Visitante</option>
+                </select>
+                <div class="people-list" id="peopleList"></div>
+              </div>
+            </div>
+
+            <!-- Log de reconhecimento (só na aba Logs) -->
+            <div class="card" id="logCard">
+              <h3 class="card-title">
+                Log de reconhecimento
+                <a href="#" class="link small float-right" id="logExpandLink">Ver todos</a>
+              </h3>
+              <div class="card-body">
+                <div class="log-list" id="logList"></div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <section class="page hidden" id="page-configuracoes">
+        <div class="card">
+          <h3 class="card-title">Configurações</h3>
+          <div class="card-body">
+            <p class="muted">Em construção — parâmetros de calibração (limiar de similaridade,
+            modelo do InsightFace, intervalo de identificação) serão configuráveis aqui.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="page hidden" id="page-relatorios">
+        <div class="card">
+          <h3 class="card-title">Relatórios</h3>
+          <div class="card-body">
+            <p class="muted">Em construção — relatórios de acesso e frequência a partir do
+            histórico de identificações serão exibidos aqui.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Status bar -->
+    <footer class="status-bar">
+      <span id="statusModel">Modelo: carregando...</span>
+      <button type="button" id="retryModelBtn" class="link link-btn hidden">Tentar de novo</button>
+      <span id="statusCamera">Câmera: —</span>
+      <span id="statusRes">Resolução: —</span>
+      <span id="statusFps">FPS: —</span>
+      <span id="statusDb">Banco: 0 pessoas</span>
+      <span class="status-conn">
+        <span class="dot" id="connDot">●</span>
+        <span id="connText">Desconectado</span>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<canvas id="captureCanvas" class="hidden"></canvas>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

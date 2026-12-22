@@ -1,0 +1,10 @@
+# Versões fixas: o abrir.bat roda "pip install" a cada abertura, e sem pinagem
+# uma release nova (incompatível ou comprometida) entraria sem aviso.
+# Testadas juntas com Python 3.14 no Windows. Para atualizar, troque aqui de
+# propósito e rode python test_matching.py + abra o app antes de distribuir.
+numpy==2.5.1
+opencv-python==5.0.0.93
+onnxruntime==1.28.0
+insightface==1.0.1
+pillow==12.3.0
+pywebview==6.2.1
