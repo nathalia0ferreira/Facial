@@ -97,7 +97,10 @@ body { display: flex; flex-direction: column; }
 .sidebar {
   width: 104px;
   flex-shrink: 0;
-  background: var(--sidebar-bg);
+  /* Mesma cor da barra de título, para a barra continuar sem degrau; a
+     borda à direita é que separa a lateral do conteúdo. */
+  background: var(--bg);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   align-items: center;
