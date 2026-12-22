@@ -63,7 +63,7 @@ def main() -> None:
         # Barra nativa com as cores do app (--sidebar-bg, --text-muted e
         # --border de static/style.css), mantendo o comportamento do Windows.
         window.events.shown += lambda: aplicar_tema(
-            WINDOW_TITLE, fundo="#0d1526", texto="#8b96a8", borda="#243044"
+            WINDOW_TITLE, fundo="#0b1220", texto="#8b96a8", borda="#243044"
         )
         window.events.shown += lambda: ocultar_titulo_e_icone(WINDOW_TITLE)
     liberar_camera_local()
