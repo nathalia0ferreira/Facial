@@ -57,7 +57,6 @@ O modelo `buffalo_sc` foi escolhido por ser leve e rodar bem em PCs comuns, sem 
 
 ```
 ├── main.py               # abre o aplicativo
-├── abrir.bat             # atalho: dois cliques abrem o app (Windows)
 ├── requirements.txt      # dependências com versões fixas
 ├── facial/               # código do app
 │   ├── api.py            # funções Python chamadas pela interface
@@ -80,8 +79,6 @@ Requisitos: Windows 10 ou 11, Python 3.14 e uma webcam (ou fotos para testar).
 pip install -r requirements.txt
 python main.py
 ```
-
-No Windows, também dá para abrir com dois cliques em `abrir.bat`, que instala as dependências e abre o app.
 
 Na primeira execução, o InsightFace baixa o modelo `buffalo_sc` (precisa de internet só nessa vez).
 
