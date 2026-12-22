@@ -158,7 +158,6 @@ function goToPage(page) {
 
   const needsVideo = TABS_WITH_VIDEO.has(page);
   $("videoCard").classList.toggle("hidden", !needsVideo);
-  $("cameraControls").classList.toggle("hidden", !needsVideo);
   $("rightCol").style.width = needsVideo ? "380px" : "100%";
   $("instructionsPanel").classList.toggle("hidden", page !== "cadastros");
 
@@ -276,6 +275,12 @@ function closeCameraMenu() {
 
 async function switchCamera(deviceId) {
   state.selectedDeviceId = deviceId;
+  // Fora das abas com vídeo (ex.: Configurações) só guarda a escolha; a
+  // câmera abre na próxima aba que precisar dela.
+  if (!TABS_WITH_VIDEO.has(state.page)) {
+    populateCameraList();
+    return;
+  }
   stopStream();
   await setupCamera();
 }
