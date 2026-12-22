@@ -34,6 +34,19 @@ body { display: flex; flex-direction: column; }
 
 .hidden { display: none !important; }
 
+/* Barra de rolagem no tema do app (a padrão do Windows é branca, com setas) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--text-muted); }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-corner { background: transparent; }
+
 /* ---------------- titlebar (custom, substitui a barra nativa do Windows) ---------------- */
 .titlebar {
   flex-shrink: 0;
