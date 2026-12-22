@@ -61,8 +61,9 @@ class _MonitorInfo(ctypes.Structure):
 def centralizar(title: str) -> bool:
     """Centraliza a janela na área útil (sem a barra de tarefas) do monitor
     em que ela está. Tudo em pixels físicos, então funciona com qualquer
-    escala de tela. Se a janela não couber (tela pequena ou escala alta),
-    abre maximizada em vez de ficar cortada para fora da tela.
+    escala de tela. Antes, encolhe a janela para no máximo 90% da área útil
+    (o Windows respeita o min_size). Se nem o mínimo couber, abre maximizada
+    em vez de ficar cortada para fora da tela.
     Retorna False se a janela não foi achada."""
     hwnd = _find_own_window(title)
     if not hwnd:
@@ -73,18 +74,25 @@ def centralizar(title: str) -> bool:
     monitor = user32.MonitorFromWindow(wintypes.HWND(hwnd), _MONITOR_DEFAULTTONEAREST)
     if not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
         return False
-    rect = wintypes.RECT()
-    user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
-    win_w, win_h = rect.right - rect.left, rect.bottom - rect.top
     work = info.rcWork
     work_w, work_h = work.right - work.left, work.bottom - work.top
+    rect = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
+    target_w = min(rect.right - rect.left, int(work_w * 0.9))
+    target_h = min(rect.bottom - rect.top, int(work_h * 0.9))
+    _SWP_NOMOVE, _SWP_NOZORDER = 0x0002, 0x0004
+    user32.SetWindowPos(
+        wintypes.HWND(hwnd), None, 0, 0, target_w, target_h, _SWP_NOMOVE | _SWP_NOZORDER
+    )
+    user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
+    win_w, win_h = rect.right - rect.left, rect.bottom - rect.top
     if win_w > work_w or win_h > work_h:
         _SW_MAXIMIZE = 3
         user32.ShowWindow(wintypes.HWND(hwnd), _SW_MAXIMIZE)
         return True
     x = work.left + (work_w - win_w) // 2
     y = work.top + (work_h - win_h) // 2
-    _SWP_NOSIZE, _SWP_NOZORDER = 0x0001, 0x0004
+    _SWP_NOSIZE = 0x0001
     return bool(user32.SetWindowPos(
         wintypes.HWND(hwnd), None, x, y, 0, 0, _SWP_NOSIZE | _SWP_NOZORDER
     ))

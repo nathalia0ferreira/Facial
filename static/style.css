@@ -259,7 +259,7 @@ select.text-input, input.text-input {
   background: black;
   border-radius: var(--radius-sm);
   overflow: hidden;
-  min-height: 380px;
+  min-height: 300px; /* cabe na janela mínima (1000x600) sem rolar a página */
 }
 #video, #overlay, #photoPreview {
   position: absolute;

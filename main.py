@@ -47,7 +47,7 @@ def main() -> None:
         js_api=api,
         width=1360,
         height=860,
-        min_size=(1150, 700),
+        min_size=(1000, 600),  # menor tamanho em que o layout ainda cabe sem cortar
         background_color="#0b1220",
         frameless=FRAMELESS,
         easy_drag=False if FRAMELESS else True,
