@@ -120,3 +120,40 @@ def aplicar_tema(title: str, fundo: str, texto: str, borda: str) -> bool:
 
 
 assert _colorref("#0d1526") == 0x0026150D  # autoteste da conversão de cor
+
+
+def liberar_camera_local() -> None:
+    """
+    Concede a câmera automaticamente à página do próprio app. Sem isso, o
+    WebView2 trata o app como um site e pergunta a cada abertura (a porta
+    do servidor interno muda a cada execução, então ele nunca lembra).
+
+    Só a câmera, e só para http://127.0.0.1 (o servidor interno do app):
+    qualquer outra origem ou permissão segue o comportamento padrão.
+
+    shortcut: estende um método interno do pywebview (EdgeChrome.on_webview_ready),
+    versão fixada em requirements.txt; conferir ao atualizar o pywebview.
+    """
+    from webview.platforms import edgechromium
+
+    original = edgechromium.EdgeChrome.on_webview_ready
+
+    def on_webview_ready(self, sender, args):
+        original(self, sender, args)
+        if sender.CoreWebView2 is not None:
+            sender.CoreWebView2.PermissionRequested += _conceder_camera
+
+    edgechromium.EdgeChrome.on_webview_ready = on_webview_ready
+
+
+def _conceder_camera(_sender, args) -> None:
+    from Microsoft.Web.WebView2.Core import (
+        CoreWebView2PermissionKind,
+        CoreWebView2PermissionState,
+    )
+
+    if (
+        args.PermissionKind == CoreWebView2PermissionKind.Camera
+        and args.Uri.startswith("http://127.0.0.1:")
+    ):
+        args.State = CoreWebView2PermissionState.Allow
