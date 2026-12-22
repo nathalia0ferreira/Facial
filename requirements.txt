@@ -1,5 +1,5 @@
 # Versões fixas: sem pinagem, um "pip install" pegaria uma release nova
-# (incompatível ou comprometida) entraria sem aviso.
+# (incompatível ou comprometida) sem aviso.
 # Testadas juntas com Python 3.14 no Windows. Para atualizar, troque aqui de
 # propósito e rode python -m tests.test_matching + abra o app antes de distribuir.
 numpy==2.5.1
