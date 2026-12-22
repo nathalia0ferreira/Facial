@@ -715,6 +715,7 @@ function identifyByPhotoFlow() {
     const dataUrl = await fileToDataUrl(file);
     await showPhotoPreview(dataUrl);
     const res = await pywebview.api.identify(dataUrl, "foto");
+    updateQualityPanel(res.quality); // o loop da câmera fica pausado com a foto na tela
     applyIdentificationResult(res);
     drawOverlay(res.bbox, state.lastIdentColor || COLOR_BAD, $("photoPreview"));
   };
@@ -750,6 +751,7 @@ function exitPhotoPreview() {
   const overlay = $("overlay");
   overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
   $("faceChip").classList.add("hidden");
+  resetQualityPanel(); // não manter a qualidade da foto ao voltar para a câmera
   if (state.running) fitVideoSize();
 }
 

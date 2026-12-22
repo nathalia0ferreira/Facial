@@ -164,15 +164,19 @@ class Api:
             return {"erro": "frame_invalido"}
 
         t0 = time.perf_counter()
-        embedding, bbox, _kps, num_faces = self._engine.analyze(frame)
+        embedding, bbox, kps, num_faces = self._engine.analyze(frame)
         t1 = time.perf_counter()
         detect_ms = (t1 - t0) * 1000
+        # Fora da medição de tempo; vai junto para o painel de qualidade, que
+        # na identificação por foto não recebe o loop da câmera.
+        q = quality.assess(frame, bbox, kps)
 
         if embedding is None:
             log_identification(origem, "sem_rosto", None, None, self.threshold, num_faces, detect_ms)
             return {
                 "resultado": "sem_rosto", "nome": None, "similaridade": None,
                 "tempo_ms": round(detect_ms, 1), "num_faces": num_faces, "bbox": None,
+                "quality": q,
             }
 
         name, score = find_best_match(embedding, threshold=self.threshold)
@@ -184,6 +188,7 @@ class Api:
             "resultado": resultado, "nome": name, "similaridade": round(float(score), 4),
             "tempo_ms": round(total_ms, 1), "num_faces": num_faces,
             "bbox": list(bbox) if bbox else None,
+            "quality": q,
         }
 
     # ---------------- cadastro guiado (wizard) ----------------
