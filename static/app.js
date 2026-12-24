@@ -29,10 +29,12 @@ const state = {
   mode: null, // null | "wizard_captura" | "identificacao" | "add_capture"
   photoMode: false, // true enquanto uma foto (identificar/cadastrar por foto) está exibida no lugar do vídeo
   running: false,
+  engineReady: false,
+  engineError: null,
   stream: null,
   selectedDeviceId: null,
   cameraOptions: [],
-  wizard: null, // {data:{nome,matricula,categoria}, captures:[{embedding, thumb}]}
+  wizard: null, // {step, porFoto, data:{nome,matricula,categoria}, captures:[{embedding, thumb}]}
   addCaptureTarget: null,
   people: [],
   peopleSearch: "",
@@ -60,6 +62,11 @@ document.addEventListener("DOMContentLoaded", () => {
   wireNav();
   wireTitlebar();
   $("cameraSelect").addEventListener("click", toggleCameraMenu);
+  $("cameraSelect").addEventListener("keydown", (e) => {
+    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    toggleCameraMenu(e);
+  });
   wireIdentificacao();
   wirePeopleControls();
   $("logExpandLink").addEventListener("click", (e) => {
@@ -148,6 +155,15 @@ function wireNav() {
 
 function goToPage(page) {
   if (state.photoMode) exitPhotoPreview();
+  const changed = page !== state.page;
+  if (changed) {
+    // Nenhum fluxo segue rodando fora da própria aba: uma captura pendente
+    // gravava o rosto de quem aparecesse na câmera em Identificação.
+    if (state.page === "cadastros") leaveCadastros();
+    if (state.mode === "identificacao") identStop();
+    $("identResult").classList.add("hidden");
+    setHint("Aguardando ação.");
+  }
   state.page = page;
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.page === page);
@@ -164,28 +180,24 @@ function goToPage(page) {
   ALL_CARD_IDS.forEach((id) => $(id).classList.add("hidden"));
   (TAB_CARDS[page] || []).forEach((id) => $(id).classList.remove("hidden"));
 
-  // Identificação só roda na própria aba: antes seguia ativa (e gravando no
-  // log) escondida em Cadastros, e bloqueava o botão de cadastrar.
-  if (state.mode === "identificacao" && page !== "identificacao") identStop();
-
   if (!needsVideo) {
-    if (state.mode) cancelActiveFlow();
     stopStream();
   } else if (!state.running) {
     setupCamera();
   }
+  if (changed && page === "cadastros" && state.wizard?.step === "captura") renderCadastroCaptura();
 }
 
-function cancelActiveFlow() {
-  state.mode = null;
-  state.wizard = null;
-  state.addCaptureTarget = null;
-  if (state.photoMode) exitPhotoPreview();
-  identStop();
-  renderCadastroIdle();
-  $("capturasRow").classList.add("hidden");
-  $("instructionsPanel").classList.remove("hidden");
-  setHint("Aguardando ação.");
+// O cadastro guiado só pausa (as capturas feitas continuam ao voltar); a
+// captura avulsa é cancelada, para não ficar esperando um rosto sem aviso.
+function leaveCadastros() {
+  if (state.mode === "add_capture") {
+    cancelAddCapture();
+    toast("Captura cancelada: você saiu da aba Cadastros.");
+  } else if (state.mode === "wizard_captura") {
+    state.mode = null;
+    $("capturasRow").classList.add("hidden");
+  }
 }
 
 // ============================================================
@@ -226,7 +238,7 @@ function attachStream(stream) {
   video.addEventListener("loadedmetadata", fitVideoSize, { once: true });
   $("videoPlaceholder").classList.add("hidden");
   const settings = track.getSettings();
-  $("statusRes").textContent = `Resolução: ${settings.width || "—"}x${settings.height || "—"}`;
+  $("statusRes").textContent = `Resolução: ${settings.width || "-"}x${settings.height || "-"}`;
   $("statusCamera").textContent = `Câmera: ${track.label || "ativa"}`;
   updateConnIndicator(true);
 }
@@ -294,6 +306,11 @@ function stopStream() {
   state.running = false;
   $("video").srcObject = null;
   $("videoPlaceholder").classList.remove("hidden");
+  $("videoPlaceholder").textContent = "Câmera parada.";
+  $("statusCamera").textContent = "Câmera: desligada";
+  $("statusRes").textContent = "Resolução: -";
+  $("statusFps").textContent = "Análises/s: -";
+  state.fps.count = 0;
   resetQualityPanel();
   const overlay = $("overlay");
   overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
@@ -349,7 +366,7 @@ function countFrame() {
   c.count++;
   const now = Date.now();
   if (now - c.last >= 1000) {
-    $("statusFps").textContent = `FPS: ${c.count}`;
+    $("statusFps").textContent = `Análises/s: ${c.count}`;
     c.count = 0;
     c.last = now;
   }
@@ -380,26 +397,33 @@ async function runAnalysis() {
   countFrame();
 
   if (state.mode === "wizard_captura") {
-    const res = await pywebview.api.wizard_capture(dataUrl);
-    handleWizardTick(res);
+    const reference = state.wizard.captures[0]?.embedding ?? null;
+    const res = await pywebview.api.wizard_capture(dataUrl, reference);
+    if (state.mode === "wizard_captura") handleWizardTick(res);
   } else if (state.mode === "add_capture") {
+    const name = state.addCaptureTarget;
     const res = await pywebview.api.wizard_capture(dataUrl);
-    await handleAddCaptureTick(res, dataUrl);
+    // O usuário pode ter cancelado (ou trocado de pessoa) durante a análise.
+    if (state.mode === "add_capture" && state.addCaptureTarget === name) {
+      await handleAddCaptureTick(res, name, dataUrl);
+    }
   } else {
     const res = await pywebview.api.preview_quality(dataUrl);
-    if (res.erro) return;
-    updateQualityPanel(res.quality);
+    if (!state.running || state.photoMode) return;
     if (state.mode === "identificacao") {
+      if (res.erro) { applyIdentificationResult(res); return; }
+      updateQualityPanel(res.quality);
       drawOverlay(res.bbox, state.lastIdentColor || COLOR_NEUTRAL);
       const now = Date.now();
       if (now - state.lastIdentifyTime >= IDENTIFY_INTERVAL_MS) {
         state.lastIdentifyTime = now;
         const idRes = await pywebview.api.identify(dataUrl, "webcam");
-        applyIdentificationResult(idRes);
+        if (state.mode === "identificacao") applyIdentificationResult(idRes);
       }
     } else {
-      const aprovado = res.quality && res.quality.aprovado;
-      drawOverlay(res.bbox, aprovado ? COLOR_GOOD : COLOR_WARN);
+      if (res.erro) return;
+      updateQualityPanel(res.quality);
+      drawOverlay(res.bbox, res.quality?.aprovado ? COLOR_GOOD : COLOR_WARN);
     }
   }
 }
@@ -450,20 +474,31 @@ function updateQualityPanel(q) {
   const REGULAR = new Set(["Regular"]);
   const map = { iluminacao: "qIlum", enquadramento: "qEnquad", nitidez: "qNitidez", tamanho: "qTamanho", angulo: "qAngulo" };
   Object.entries(map).forEach(([key, id]) => {
-    const pair = q[key] || ["—"];
+    const pair = q[key] || ["-"];
     const label = pair[0];
     const el = $(id);
     el.textContent = label;
     el.className = "";
     if (GOOD.has(label)) el.classList.add("good");
     else if (REGULAR.has(label)) el.classList.add("regular");
-    else if (label !== "—") el.classList.add("bad");
+    else if (label !== "-") el.classList.add("bad");
   });
+}
+
+// O que mais atrapalha a captura agora, em uma frase.
+function qualityHint(q) {
+  if (!q || q.iluminacao[0] === "-") return "Aguardando rosto...";
+  if (q.iluminacao[0] !== "Boa") return "Melhore a iluminação do rosto.";
+  if (q.tamanho[0] === "Pequeno") return "Aproxime o rosto da câmera.";
+  if (q.tamanho[0] === "Grande") return "Afaste o rosto da câmera.";
+  if (q.nitidez[0] === "Ruim") return "Imagem borrada. Evite se mover ou limpe a lente.";
+  if (q.enquadramento[0] !== "OK") return "Centralize o rosto.";
+  return "Olhe de frente para a câmera.";
 }
 
 function resetQualityPanel() {
   ["qIlum", "qEnquad", "qNitidez", "qTamanho", "qAngulo"].forEach((id) => {
-    $(id).textContent = "—";
+    $(id).textContent = "-";
     $(id).className = "";
   });
 }
@@ -494,14 +529,14 @@ function renderCadastroIdle() {
     <button class="btn btn-primary btn-block" id="wizardStartBtn">Cadastrar pessoa</button>
     <a href="#" class="link small" id="enrollByPhotoLink" style="display:block;margin-top:8px;">ou cadastrar por foto...</a>
   `;
-  $("wizardStartBtn").addEventListener("click", wizardStart);
-  $("enrollByPhotoLink").addEventListener("click", (e) => { e.preventDefault(); enrollFromPhotoFlow(); });
+  $("wizardStartBtn").addEventListener("click", () => wizardStart(false));
+  $("enrollByPhotoLink").addEventListener("click", (e) => { e.preventDefault(); wizardStart(true); });
 }
 
-function wizardStart() {
-  if (state.mode) { toast("Finalize a ação atual antes de iniciar um cadastro."); return; }
+function wizardStart(porFoto) {
+  if (state.mode) { toast("Cancele a captura em andamento antes de iniciar um cadastro."); return; }
   if (state.photoMode) exitPhotoPreview();
-  state.wizard = { data: { nome: "", matricula: "", categoria: CATEGORIAS[0] }, captures: [] };
+  state.wizard = { step: "dados", porFoto, data: { nome: "", matricula: "", categoria: CATEGORIAS[0] }, captures: [] };
   renderCadastroDados();
 }
 
@@ -514,39 +549,61 @@ function wizardCancel() {
   renderCadastroIdle();
 }
 
+const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
 function renderCadastroDados() {
   const w = state.wizard;
-  $("cadastroBody").innerHTML = stepperHtml(0) + `
-    <div class="field"><label>Nome completo</label><input type="text" id="wizNome" value="${escapeHtml(w.data.nome)}" /></div>
-    <div class="field"><label>Matrícula (opcional)</label><input type="text" id="wizMatricula" value="${escapeHtml(w.data.matricula)}" /></div>
-    <div class="field"><label>Categoria</label>
-      <select id="wizCategoria">${CATEGORIAS.map((c) => `<option value="${c}" ${c === w.data.categoria ? "selected" : ""}>${c}</option>`).join("")}</select>
-    </div>
-    <div class="btn-row">
-      <button class="btn btn-secondary" id="wizCancelBtn">Cancelar</button>
-      <button class="btn btn-primary" id="wizNextBtn">Próximo →</button>
-    </div>
+  w.step = "dados";
+  state.mode = null;
+  $("capturasRow").classList.add("hidden");
+  $("instructionsPanel").classList.remove("hidden");
+  setHint("Aguardando ação.");
+  $("cadastroBody").innerHTML = (w.porFoto ? "" : stepperHtml(0)) + `
+    <form id="wizForm">
+      <div class="field"><label for="wizNome">Nome completo</label><input type="text" id="wizNome" maxlength="80" value="${escapeHtml(w.data.nome)}" /></div>
+      <div class="field"><label for="wizMatricula">Matrícula (opcional)</label><input type="text" id="wizMatricula" maxlength="30" value="${escapeHtml(w.data.matricula)}" /></div>
+      <div class="field"><label for="wizCategoria">Categoria</label>
+        <select id="wizCategoria">${CATEGORIAS.map((c) => `<option value="${c}" ${c === w.data.categoria ? "selected" : ""}>${c}</option>`).join("")}</select>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-secondary" id="wizCancelBtn">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="wizNextBtn">${w.porFoto ? "Escolher foto" : "Próximo →"}</button>
+      </div>
+    </form>
   `;
   $("wizCancelBtn").addEventListener("click", wizardCancel);
-  $("wizNextBtn").addEventListener("click", () => {
+  $("wizForm").addEventListener("submit", (e) => {
+    e.preventDefault();
     const nome = $("wizNome").value.trim();
     if (!nome) { toast("Informe o nome da pessoa."); return; }
+    // Avisa antes das capturas; o Python confere de novo ao gravar.
+    if (state.people.some((p) => nameKey(p.nome) === nameKey(nome))) {
+      toast(errorText({ erro: "nome_existente" }));
+      return;
+    }
     w.data.nome = nome;
     w.data.matricula = $("wizMatricula").value.trim();
     w.data.categoria = $("wizCategoria").value;
-    renderCadastroCaptura();
+    if (w.porFoto) chooseEnrollPhoto();
+    else if (w.captures.length >= WIZARD_REQUIRED) renderCadastroRevisao();
+    else renderCadastroCaptura();
   });
 }
 
 function renderCadastroCaptura() {
   const w = state.wizard;
+  w.step = "captura";
   $("cadastroBody").innerHTML = stepperHtml(1) + `
     <p class="muted small">Posicione o rosto na câmera. As capturas são feitas automaticamente
     quando a qualidade estiver boa.</p>
     <button class="btn btn-primary btn-block" id="wizContinueBtn" ${w.captures.length < WIZARD_REQUIRED ? "disabled" : ""}>Continuar para revisão →</button>
-    <button class="btn btn-secondary btn-block" id="wizCancel2Btn" style="margin-top:8px;">Cancelar cadastro</button>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="wizBackDadosBtn">← Voltar</button>
+      <button class="btn btn-secondary" id="wizCancel2Btn">Cancelar cadastro</button>
+    </div>
   `;
   $("wizCancel2Btn").addEventListener("click", wizardCancel);
+  $("wizBackDadosBtn").addEventListener("click", renderCadastroDados);
   $("wizContinueBtn").addEventListener("click", renderCadastroRevisao);
   $("instructionsPanel").classList.add("hidden");
   $("capturasRow").classList.remove("hidden");
@@ -575,17 +632,26 @@ function refreshCapturasRow() {
 }
 
 function handleWizardTick(res) {
-  if (res.erro) return;
+  if (res.erro) { setHint(errorText(res), "warn"); return; }
+  const w = state.wizard;
   updateQualityPanel(res.quality);
+  if (w.captures.length >= WIZARD_REQUIRED) {
+    drawOverlay(res.bbox, COLOR_NEUTRAL);
+    setHint("Capturas completas. Continue para a revisão.", "success");
+    return;
+  }
+  if (res.outra_pessoa) {
+    drawOverlay(res.bbox, COLOR_BAD);
+    setHint("Rosto diferente das capturas anteriores. O cadastro é de uma pessoa só.", "error");
+    return;
+  }
   drawOverlay(res.bbox, res.aprovado ? COLOR_GOOD : COLOR_WARN);
   if (!res.aprovado) {
-    setHint("Ajuste a posição / iluminação do rosto.", "warn");
+    setHint(qualityHint(res.quality), "warn");
     return;
   }
   const now = Date.now();
   if (now - state.lastCaptureTime < CAPTURE_COOLDOWN_MS) return;
-  const w = state.wizard;
-  if (!w || w.captures.length >= WIZARD_REQUIRED) return;
   state.lastCaptureTime = now;
   w.captures.push({ embedding: res.embedding, thumb: res.thumb });
   refreshCapturasRow();
@@ -599,50 +665,88 @@ function handleWizardTick(res) {
 function renderCadastroRevisao() {
   state.mode = null;
   const w = state.wizard;
+  w.step = "revisao";
+  setHint("Confira os dados e confirme o cadastro.");
   const thumbsHtml = w.captures.map((c) => `<div class="capture-slot"><img src="${c.thumb}"/></div>`).join("");
   $("cadastroBody").innerHTML = stepperHtml(2) + `
     <div class="field"><strong>${escapeHtml(w.data.nome)}</strong></div>
     <div class="muted small">${w.data.matricula ? "Matrícula: " + escapeHtml(w.data.matricula) + " · " : ""}${escapeHtml(w.data.categoria)}</div>
     <div class="capturas-slots" style="margin-top:10px;">${thumbsHtml}</div>
+    <a href="#" class="link small" id="wizRedoLink" style="display:block;margin-top:8px;">Refazer capturas</a>
     <div class="btn-row">
       <button class="btn btn-secondary" id="wizBackBtn">← Voltar</button>
       <button class="btn btn-primary" id="wizConfirmBtn">Confirmar cadastro</button>
     </div>
   `;
-  $("wizBackBtn").addEventListener("click", renderCadastroCaptura);
+  $("wizBackBtn").addEventListener("click", renderCadastroDados);
+  $("wizRedoLink").addEventListener("click", (e) => {
+    e.preventDefault();
+    w.captures = [];
+    renderCadastroCaptura();
+  });
   $("wizConfirmBtn").addEventListener("click", wizardConfirm);
   $("capturasRow").classList.add("hidden");
 }
 
-const ENROLL_ERRORS = {
-  nome_existente: "já existe uma pessoa com esse nome. Use outro nome ou adicione capturas à pessoa existente.",
+const API_ERRORS = {
+  nome_vazio: "Informe o nome da pessoa.",
+  nome_existente: "Já existe uma pessoa com esse nome. Use outro nome ou adicione capturas à pessoa existente.",
+  sem_capturas: "Nenhuma captura foi feita.",
+  sem_rosto: "Nenhum rosto encontrado na imagem.",
+  varios_rostos: "A foto tem mais de um rosto. Use uma foto só da pessoa.",
+  frame_invalido: "Não foi possível ler a imagem.",
+  outra_pessoa: "O rosto não parece ser da mesma pessoa. Nada foi gravado.",
+  pessoa_inexistente: "Essa pessoa não está mais cadastrada.",
+  modelo_carregando: "O modelo ainda está carregando. Aguarde alguns segundos.",
+  modelo_erro: "O modelo não carregou. Clique em \"Tentar de novo\" no rodapé.",
+};
+const PHOTO_PROBLEMS = {
+  iluminacao: "iluminação ruim",
+  nitidez: "imagem borrada",
+  tamanho: "rosto pequeno demais",
+  angulo: "rosto fora da posição frontal",
 };
 
-async function wizardConfirm() {
-  const w = state.wizard;
-  const embeddings = w.captures.map((c) => c.embedding);
-  const btn = $("wizConfirmBtn");
+function errorText(res) {
+  if (res.erro === "qualidade_ruim") {
+    return `Foto recusada: ${res.motivos.map((m) => PHOTO_PROBLEMS[m] || m).join(", ")}.`;
+  }
+  return API_ERRORS[res.erro] || "Ocorreu um erro inesperado.";
+}
+
+// Envia o cadastro e, se o rosto já parecer cadastrado, pergunta antes de
+// gravar (gêmeos são legítimos). `send` recebe se rosto repetido é permitido.
+async function submitEnroll(btn, send) {
+  const { nome } = state.wizard.data;
   btn.disabled = true; // evita cadastro duplicado por clique duplo
   let res;
   try {
-    res = await pywebview.api.enroll_person(w.data.nome, w.data.matricula, w.data.categoria, embeddings);
+    res = await send(false);
+    if (res.erro === "rosto_existente") {
+      if (!confirm(`Este rosto é muito parecido com o de ${res.pessoa}. Cadastrar ${nome} mesmo assim?`)) return;
+      res = await send(true);
+    }
   } catch (err) {
-    console.error("[cadastro] falha em enroll_person:", err);
+    console.error("[cadastro] falha ao cadastrar:", err);
     res = { ok: false, erro: "erro_interno" };
-  }
-  if (!res.ok) {
+  } finally {
     btn.disabled = false;
-    toast("Não foi possível cadastrar: " + (ENROLL_ERRORS[res.erro] || res.erro || ""));
-    return;
   }
-  toast(`${w.data.nome} cadastrado(a) com sucesso.`);
+  if (!res.ok) { toast(errorText(res)); return; }
+  toast(`${nome} cadastrado(a) com sucesso.`);
   state.wizard = null;
-  state.mode = null;
-  $("instructionsPanel").classList.remove("hidden");
+  $("instructionsPanel").classList.toggle("hidden", state.page !== "cadastros");
   setHint("Aguardando ação.");
   renderCadastroIdle();
   await refreshPeople();
   await refreshState();
+}
+
+function wizardConfirm() {
+  const { data, captures } = state.wizard;
+  const embeddings = captures.map((c) => c.embedding);
+  return submitEnroll($("wizConfirmBtn"), (allowSimilar) =>
+    pywebview.api.enroll_person(data.nome, data.matricula, data.categoria, embeddings, allowSimilar));
 }
 
 function fileToDataUrl(file) {
@@ -654,9 +758,8 @@ function fileToDataUrl(file) {
   });
 }
 
-function enrollFromPhotoFlow() {
-  const name = prompt("Nome da pessoa:");
-  if (!name) return;
+function chooseEnrollPhoto() {
+  const { data } = state.wizard;
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
@@ -664,14 +767,8 @@ function enrollFromPhotoFlow() {
     const file = input.files[0];
     if (!file) return;
     const dataUrl = await fileToDataUrl(file);
-    const res = await pywebview.api.enroll_from_photo(name, "", "", dataUrl);
-    if (res.ok) {
-      toast(`${name} cadastrado(a) com sucesso.`);
-      await refreshPeople();
-      await refreshState();
-    } else {
-      toast("Falha ao cadastrar: " + (ENROLL_ERRORS[res.erro] || res.erro || ""));
-    }
+    await submitEnroll($("wizNextBtn"), (allowSimilar) =>
+      pywebview.api.enroll_from_photo(data.nome, data.matricula, data.categoria, dataUrl, allowSimilar));
   };
   input.click();
 }
@@ -684,13 +781,22 @@ function wireIdentificacao() {
   $("identByPhotoLink").addEventListener("click", (e) => { e.preventDefault(); identifyByPhotoFlow(); });
 }
 
-function toggleIdentificacao() {
+async function toggleIdentificacao() {
   if (state.mode === "identificacao") {
     identStop();
     setHint("Aguardando ação.");
     return;
   }
   if (state.mode) { toast("Finalize a ação atual antes de identificar."); return; }
+  if (!state.engineReady) await refreshState();
+  if (!state.engineReady) {
+    toast(errorText({ erro: state.engineError ? "modelo_erro" : "modelo_carregando" }));
+    return;
+  }
+  if (!state.running) {
+    toast("A câmera não está disponível. Confira a conexão ou escolha outra em Configurações.");
+    return;
+  }
   if (state.photoMode) exitPhotoPreview();
   state.mode = "identificacao";
   state.lastIdentifyTime = 0;
@@ -719,8 +825,18 @@ function identifyByPhotoFlow() {
     const file = input.files[0];
     if (!file) return;
     const dataUrl = await fileToDataUrl(file);
-    await showPhotoPreview(dataUrl);
+    $("identResult").classList.add("hidden"); // não deixar o resultado anterior ao lado da foto nova
+    try {
+      await showPhotoPreview(dataUrl);
+    } catch {
+      exitPhotoPreview();
+      const msg = errorText({ erro: "frame_invalido" });
+      setHint(msg, "error");
+      toast(msg);
+      return;
+    }
     const res = await pywebview.api.identify(dataUrl, "foto");
+    if (!state.photoMode) return; // a foto foi fechada durante a análise
     updateQualityPanel(res.quality); // o loop da câmera fica pausado com a foto na tela
     applyIdentificationResult(res);
     drawOverlay(res.bbox, state.lastIdentColor || COLOR_BAD, $("photoPreview"));
@@ -738,7 +854,8 @@ function showPhotoPreview(dataUrl) {
   $("video").classList.add("hidden");
   $("videoPlaceholder").classList.add("hidden");
   $("photoPreviewClose").classList.remove("hidden");
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    img.onerror = reject;
     img.onload = () => { fitMediaSize(img); resolve(); };
     img.src = dataUrl;
     img.classList.remove("hidden");
@@ -762,7 +879,11 @@ function exitPhotoPreview() {
 }
 
 function applyIdentificationResult(res) {
-  if (!res || res.erro) return;
+  if (res.erro) {
+    $("identResult").classList.add("hidden");
+    setHint(errorText(res), "error");
+    return;
+  }
   $("identResult").classList.remove("hidden");
   const nameEl = $("identResultName");
   const metaEl = $("identResultMeta");
@@ -783,12 +904,13 @@ function applyIdentificationResult(res) {
     state.lastIdentColor = null;
   } else {
     nameEl.textContent = "Não identificado";
-    metaEl.textContent = `Melhor similaridade: ${res.similaridade != null ? (res.similaridade * 100).toFixed(1) + "%" : "—"} · ${res.tempo_ms} ms`;
+    metaEl.textContent = `Melhor similaridade: ${res.similaridade != null ? (res.similaridade * 100).toFixed(1) + "%" : "-"} · ${res.tempo_ms} ms`;
     accessEl.textContent = "Acesso não autorizado";
     accessEl.className = "ident-result-access no";
     setHint("Rosto não identificado.", "error");
     state.lastIdentColor = COLOR_BAD;
   }
+  if (res.num_faces > 1) metaEl.textContent += ` · ${res.num_faces} rostos na imagem, só o maior foi avaliado`;
   if (state.mode === "identificacao") {
     drawOverlay(res.bbox, state.lastIdentColor || COLOR_NEUTRAL);
   }
@@ -814,12 +936,14 @@ async function refreshPeople() {
   renderPeopleList();
 }
 
+const searchKey = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 function renderPeopleList() {
   const list = $("peopleList");
-  const term = state.peopleSearch.toLowerCase();
+  const term = searchKey(state.peopleSearch.trim());
   const filter = state.peopleFilter;
   const filtered = state.people.filter((p) => {
-    if (term && !p.nome.toLowerCase().includes(term)) return false;
+    if (term && !searchKey(p.nome).includes(term)) return false;
     if (filter !== "Todos" && p.categoria !== filter) return false;
     return true;
   });
@@ -832,11 +956,11 @@ function renderPeopleList() {
     const row = document.createElement("div");
     row.className = "person-row";
     row.innerHTML = `
-      <div>
-        <div class="person-name">${escapeHtml(p.nome)}</div>
+      <div class="person-info">
+        <div class="person-name" title="${escapeHtml(p.nome)}">${escapeHtml(p.nome)}</div>
         <div class="person-meta">${escapeHtml(p.categoria || "Sem categoria")}${p.matricula ? " · " + escapeHtml(p.matricula) : ""} · ${p.capturas} captura(s)</div>
       </div>
-      <button class="person-menu-btn">⋮</button>
+      <button class="person-menu-btn" aria-label="Opções de ${escapeHtml(p.nome)}">⋮</button>
     `;
     row.querySelector(".person-menu-btn").addEventListener("click", (e) => openPersonMenu(e, p));
     list.appendChild(row);
@@ -849,8 +973,6 @@ function openPersonMenu(event, person) {
   const menu = document.createElement("div");
   menu.className = "person-menu";
   menu.id = "activePersonMenu";
-  menu.style.left = event.clientX + "px";
-  menu.style.top = event.clientY + "px";
   menu.innerHTML = `
     <button data-action="capture">Adicionar captura</button>
     <button data-action="remove">Remover</button>
@@ -864,6 +986,10 @@ function openPersonMenu(event, person) {
     removePerson(person.nome);
   });
   document.body.appendChild(menu);
+  // Ancorado no botão (o teclado não tem posição de clique) e dentro da janela.
+  const btn = event.currentTarget.getBoundingClientRect();
+  menu.style.left = Math.max(8, btn.right - menu.offsetWidth) + "px";
+  menu.style.top = Math.min(btn.bottom, window.innerHeight - menu.offsetHeight - 8) + "px";
   setTimeout(() => document.addEventListener("click", closePersonMenu, { once: true }), 0);
 }
 
@@ -874,37 +1000,43 @@ function closePersonMenu() {
 
 async function removePerson(name) {
   if (!confirm(`Remover o cadastro de ${name}?`)) return;
+  if (state.addCaptureTarget === name) cancelAddCapture();
   const res = await pywebview.api.remove_person(name);
-  if (res.ok) {
-    toast(`${name} removido(a).`);
-    await refreshPeople();
-    await refreshState();
-  }
+  toast(res.ok ? `${name} removido(a).` : errorText({ erro: "pessoa_inexistente" }));
+  await refreshPeople();
+  await refreshState();
+  await refreshLogs(); // o histórico da pessoa também foi apagado
 }
 
 function startAddCapture(name) {
-  if (state.mode) { toast("Finalize a ação atual antes de adicionar uma captura."); return; }
+  if (state.mode || state.wizard) { toast("Conclua ou cancele o cadastro em andamento primeiro."); return; }
   state.addCaptureTarget = name;
   state.mode = "add_capture";
-  goToPage("cadastros");
+  $("cadastroBody").innerHTML = `
+    <p class="muted small">Nova captura para <strong>${escapeHtml(name)}</strong>. Ela é feita
+    automaticamente quando a qualidade estiver boa.</p>
+    <button class="btn btn-secondary btn-block" id="addCaptureCancelBtn">Cancelar captura</button>
+  `;
+  $("addCaptureCancelBtn").addEventListener("click", cancelAddCapture);
   setHint(`Posicione o rosto de ${name} para adicionar uma nova captura...`, "info");
 }
 
-async function handleAddCaptureTick(res, dataUrl) {
-  if (res.erro) return;
+function cancelAddCapture() {
+  state.mode = null;
+  state.addCaptureTarget = null;
+  setHint("Aguardando ação.");
+  renderCadastroIdle();
+}
+
+async function handleAddCaptureTick(res, name, dataUrl) {
+  if (res.erro) { setHint(errorText(res), "warn"); return; }
   updateQualityPanel(res.quality);
   drawOverlay(res.bbox, res.aprovado ? COLOR_GOOD : COLOR_WARN);
-  if (!res.aprovado) return;
-  state.mode = null;
-  const name = state.addCaptureTarget;
+  if (!res.aprovado) { setHint(`Captura de ${name}: ${qualityHint(res.quality)}`, "warn"); return; }
+  cancelAddCapture(); // encerra a espera antes de gravar: uma captura só
   const addRes = await pywebview.api.add_capture(name, dataUrl);
-  if (addRes.ok) {
-    toast(`Nova captura adicionada para ${name}.`);
-    await refreshPeople();
-  } else {
-    toast(`Não foi possível adicionar a captura de ${name}: ${addRes.erro || "erro desconhecido"}`);
-  }
-  setHint("Aguardando ação.");
+  toast(addRes.ok ? `Nova captura adicionada para ${name}.` : errorText(addRes));
+  await refreshPeople();
 }
 
 // ============================================================
@@ -925,11 +1057,11 @@ function renderLogList() {
     rows.forEach((r) => {
       const ok = r.resultado === "identificado";
       const name = r.nome || (r.resultado === "sem_rosto" ? "Sem rosto" : "Desconhecido");
-      const sim = r.similaridade !== "" && r.similaridade != null ? Number(r.similaridade).toFixed(2) : "—";
+      const sim = r.similaridade !== "" && r.similaridade != null ? Number(r.similaridade).toFixed(2) : "-";
       const row = document.createElement("div");
       row.className = "log-row";
       row.innerHTML = `
-        <span class="log-time">${escapeHtml(formatTimeOnly(r.timestamp))}</span>
+        <span class="log-time">${escapeHtml(formatTimestamp(r.timestamp))}</span>
         <span class="log-name">${escapeHtml(name)}</span>
         <span class="log-score ${ok ? "ok" : "no"}">${sim}<span class="dot">●</span></span>
         <span class="log-badge ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"} ${ok ? "Sucesso" : "Falha"}</span>
@@ -948,14 +1080,7 @@ function formatTimestamp(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-}
-
-function formatTimeOnly(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(",", "");
 }
 
 // ============================================================
@@ -963,13 +1088,15 @@ function formatTimeOnly(iso) {
 // ============================================================
 async function refreshState() {
   const s = await pywebview.api.get_state();
+  state.engineReady = s.engine_ready;
+  state.engineError = s.engine_error;
   $("headerVersion").textContent = s.app_version;
   $("sidebarVersion").textContent = s.app_version;
   $("statusModel").textContent = s.engine_ready
     ? `Modelo: InsightFace ${s.model_name} (CPU)`
     : (s.engine_error ? `Modelo: erro (${s.engine_error})` : "Modelo: carregando...");
   $("retryModelBtn").classList.toggle("hidden", !s.engine_error);
-  $("statusDb").textContent = `Banco: ${s.people_count} pessoas`;
+  $("statusDb").textContent = `Banco: ${s.people_count} ${s.people_count === 1 ? "pessoa" : "pessoas"}`;
   // Se main.py caiu para FRAMELESS=False (fallback do bug de acessibilidade
   // do Windows em janelas frameless), a barra nativa do Windows volta a
   // aparecer — escondemos a barra customizada para não duplicar.

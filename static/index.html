@@ -123,17 +123,17 @@
                 <img id="photoPreview" class="hidden" alt="Foto para identificação" />
                 <canvas id="overlay"></canvas>
                 <div class="video-placeholder" id="videoPlaceholder">
-                  Câmera parada.<br />Inicie um cadastro ou a identificação.
+                  Câmera parada.
                 </div>
                 <div class="face-chip hidden" id="faceChip">Face detectada</div>
                 <button class="photo-preview-close hidden" id="photoPreviewClose" title="Voltar para a câmera">✕ Voltar para câmera</button>
                 <div class="quality-panel">
                   <h4>Qualidade</h4>
-                  <div class="q-row"><span>Iluminação</span><strong id="qIlum">—</strong></div>
-                  <div class="q-row"><span>Rosto enquadrado</span><strong id="qEnquad">—</strong></div>
-                  <div class="q-row"><span>Nitidez</span><strong id="qNitidez">—</strong></div>
-                  <div class="q-row"><span>Tamanho</span><strong id="qTamanho">—</strong></div>
-                  <div class="q-row"><span>Ângulo</span><strong id="qAngulo">—</strong></div>
+                  <div class="q-row"><span>Iluminação</span><strong id="qIlum">-</strong></div>
+                  <div class="q-row"><span>Rosto enquadrado</span><strong id="qEnquad">-</strong></div>
+                  <div class="q-row"><span>Nitidez</span><strong id="qNitidez">-</strong></div>
+                  <div class="q-row"><span>Tamanho</span><strong id="qTamanho">-</strong></div>
+                  <div class="q-row"><span>Ângulo</span><strong id="qAngulo">-</strong></div>
                   <div class="instructions" id="instructionsPanel">
                     <h4>Instruções</h4>
                     <p>• Mantenha o rosto centralizado</p>
@@ -167,7 +167,7 @@
                 <button class="btn btn-primary btn-block" id="identBtn">Iniciar identificação</button>
                 <a href="#" class="link small" id="identByPhotoLink">ou identificar por foto...</a>
                 <div class="ident-result hidden" id="identResult">
-                  <div class="ident-result-name" id="identResultName">—</div>
+                  <div class="ident-result-name" id="identResultName">-</div>
                   <div class="ident-result-meta" id="identResultMeta"></div>
                   <div class="ident-result-access" id="identResultAccess"></div>
                 </div>
@@ -179,8 +179,8 @@
             <div class="card" id="pessoasCard">
               <h3 class="card-title">Pessoas cadastradas</h3>
               <div class="card-body">
-                <input type="text" class="text-input" id="peopleSearch" placeholder="Buscar por nome..." />
-                <select class="text-input" id="peopleFilter">
+                <input type="text" class="text-input" id="peopleSearch" placeholder="Buscar por nome..." aria-label="Buscar por nome" />
+                <select class="text-input" id="peopleFilter" aria-label="Filtrar por categoria">
                   <option value="Todos">Todos</option>
                   <option value="Aluno">Aluno</option>
                   <option value="Funcionário">Funcionário</option>
@@ -209,8 +209,8 @@
         <div class="card">
           <h3 class="card-title">Configurações</h3>
           <div class="card-body">
-            <label class="muted-label">Câmera</label>
-            <div class="camera-select" id="cameraSelect">
+            <span class="muted-label" id="cameraLabel">Câmera</span>
+            <div class="camera-select" id="cameraSelect" role="button" tabindex="0" aria-haspopup="true" aria-labelledby="cameraLabel cameraSelectLabel">
               <svg class="camera-select-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
@@ -230,7 +230,7 @@
         <div class="card">
           <h3 class="card-title">Relatórios</h3>
           <div class="card-body">
-            <p class="muted">Em construção — relatórios de acesso e frequência a partir do
+            <p class="muted">Em construção: relatórios de acesso e frequência a partir do
             histórico de identificações serão exibidos aqui.</p>
           </div>
         </div>
@@ -241,9 +241,9 @@
     <footer class="status-bar">
       <span id="statusModel">Modelo: carregando...</span>
       <button type="button" id="retryModelBtn" class="link link-btn hidden">Tentar de novo</button>
-      <span id="statusCamera">Câmera: —</span>
-      <span id="statusRes">Resolução: —</span>
-      <span id="statusFps">FPS: —</span>
+      <span id="statusCamera">Câmera: -</span>
+      <span id="statusRes">Resolução: -</span>
+      <span id="statusFps">Análises/s: -</span>
       <span id="statusDb">Banco: 0 pessoas</span>
       <span class="status-conn">
         <span class="dot" id="connDot">●</span>

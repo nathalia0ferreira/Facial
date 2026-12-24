@@ -188,7 +188,6 @@ select.text-input, input.text-input {
   padding: 7px 14px;
   font-size: 13px;
   font-family: inherit;
-  outline: none;
 }
 
 /* ---------------- seletor de câmera (pílula com ícone) ---------------- */
@@ -467,7 +466,8 @@ select.text-input, input.text-input {
   border-radius: var(--radius-sm);
   padding: 8px 10px;
 }
-.person-name { font-size: 12px; font-weight: 700; }
+.person-info { min-width: 0; }
+.person-name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-meta { font-size: 10px; color: var(--text-muted); }
 .person-menu-btn { all: unset; cursor: pointer; color: var(--text-muted); padding: 2px 6px; }
 .person-menu {
@@ -481,6 +481,7 @@ select.text-input, input.text-input {
 }
 .person-menu button {
   all: unset;
+  box-sizing: border-box;
   display: block;
   width: 100%;
   padding: 6px 10px;
@@ -503,7 +504,7 @@ select.text-input, input.text-input {
 .log-row:last-child { border-bottom: none; }
 .log-time {
   flex-shrink: 0;
-  width: 52px;
+  width: 92px; /* dd/mm hh:mm:ss */
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -565,4 +566,21 @@ select.text-input, input.text-input {
   border-radius: var(--radius-pill);
   font-size: 12px;
   z-index: 100;
+}
+
+/* ---------------- foco pelo teclado ---------------- */
+/* No fim do arquivo para valer sobre os "all: unset" dos botões */
+:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+
+/* ---------------- janela pequena ---------------- */
+/* Na janela mínima (1000x600) o painel cobria o rosto e as miniaturas eram cortadas */
+@media (max-width: 1100px) {
+  .quality-panel { width: 150px; padding: 8px; }
+  .q-row, .q-row strong { font-size: 10px; }
+  .q-row { padding: 1px 0; }
+  .instructions { margin-top: 2px; }
+}
+@media (max-height: 640px) {
+  .video-display { min-height: 260px; }
+  .capture-slot { width: 48px; height: 48px; }
 }
