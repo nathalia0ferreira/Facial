@@ -312,6 +312,8 @@ class Api:
                 "categoria": entry.get("categoria"),
                 "capturas": len(entry.get("embeddings", [])),
                 "last_enrolled": entry.get("last_enrolled"),
+                # Cadastros antigos podem ter capturas de mais de uma pessoa.
+                "revisar": not same_person([np.array(e) for e in entry["embeddings"]], self.threshold),
             }
             for name, entry in db.items()
         ]

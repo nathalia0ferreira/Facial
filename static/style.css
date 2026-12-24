@@ -469,6 +469,7 @@ select.text-input, input.text-input {
 .person-info { min-width: 0; }
 .person-name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-meta { font-size: 10px; color: var(--text-muted); }
+.person-warning { font-size: 10px; color: var(--warning); margin-top: 2px; }
 .person-menu-btn { all: unset; cursor: pointer; color: var(--text-muted); padding: 2px 6px; }
 .person-menu {
   position: absolute;

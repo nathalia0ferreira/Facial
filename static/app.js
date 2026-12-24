@@ -979,6 +979,7 @@ function renderPeopleList() {
       <div class="person-info">
         <div class="person-name" title="${escapeHtml(p.nome)}">${escapeHtml(p.nome)}</div>
         <div class="person-meta">${escapeHtml(p.categoria || "Sem categoria")}${p.matricula ? " · " + escapeHtml(p.matricula) : ""} · ${p.capturas} captura(s)</div>
+        ${p.revisar ? '<div class="person-warning">Capturas diferentes entre si. Se houver outra pessoa, remova e cadastre de novo.</div>' : ""}
       </div>
       <button class="person-menu-btn" aria-label="Opções de ${escapeHtml(p.nome)}">⋮</button>
     `;
