@@ -25,6 +25,7 @@ import numpy as np
 from facial import quality
 from facial.face_engine import FaceEngine
 from facial.historico import log_identification, read_logs, remove_person_logs
+from facial.liveness import LivenessCheck
 from facial.matching import (
     DEFAULT_THRESHOLD,
     add_to_existing,
@@ -78,6 +79,7 @@ class Api:
         self._engine: Optional[FaceEngine] = None
         self.engine_error: Optional[str] = None
         self.threshold = DEFAULT_THRESHOLD
+        self._liveness = LivenessCheck()
         self._window = None  # setado em main.py; prefixo _ impede o pywebview de percorrer o objeto .NET da janela
         self._maximized = False
         self.frameless = True  # main.py sobrescreve com o valor real de FRAMELESS
@@ -182,7 +184,9 @@ class Api:
         if embedding is None:
             # Na webcam contínua, cena vazia não é tentativa de acesso: gravar
             # uma linha por segundo escondia as identificações de verdade.
-            if origem != "webcam":
+            if origem == "webcam":
+                self._liveness.reset()  # quem entrar em cena depois precisa provar de novo
+            else:
                 log_identification(origem, "sem_rosto", None, None, self.threshold, num_faces, detect_ms)
             return {
                 "resultado": "sem_rosto", "nome": None, "similaridade": None,
@@ -196,12 +200,24 @@ class Api:
         t2 = time.perf_counter()
         total_ms = (t2 - t0) * 1000
         resultado = "identificado" if name else "nao_identificado"
-        log_identification(origem, resultado, name, score, self.threshold, num_faces, total_ms)
+        if origem == "webcam":
+            known = name or self._liveness.name
+            prova = self._liveness.update(name, embedding, kps, self.threshold)
+            if prova == "aprovado":
+                # De lado a similaridade pode cair, mas o rosto já foi conferido com o do início.
+                name, resultado = known, "identificado"
+            elif prova == "pendente":
+                name, resultado = known, "prova_de_vida"
+            elif prova == "expirado":
+                name, resultado = known, "sem_prova_de_vida"
+        if resultado != "prova_de_vida":  # desafio em andamento ainda não é um resultado
+            log_identification(origem, resultado, name, score, self.threshold, num_faces, total_ms)
         return {
             "resultado": resultado, "nome": name, "similaridade": None if score is None else round(score, 4),
             "tempo_ms": round(total_ms, 1), "num_faces": num_faces,
             "bbox": list(bbox) if bbox else None,
             "quality": q,
+            "lado": self._liveness.side if resultado == "prova_de_vida" else None,
         }
 
     # ---------------- cadastro guiado (wizard) ----------------

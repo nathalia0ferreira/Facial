@@ -51,7 +51,8 @@ def log_identification(
     cabeçalho na primeira chamada).
 
     origem: "webcam" ou "foto"
-    resultado: "identificado", "nao_identificado" ou "sem_rosto"
+    resultado: "identificado", "nao_identificado", "sem_rosto" ou
+               "sem_prova_de_vida" (reconhecido, mas não virou o rosto)
     nome: nome da pessoa identificada, ou None
     similaridade: melhor similaridade encontrada na comparação, ou None
                   quando nenhum rosto foi detectado

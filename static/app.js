@@ -418,6 +418,8 @@ async function runAnalysis() {
       if (now - state.lastIdentifyTime >= IDENTIFY_INTERVAL_MS) {
         state.lastIdentifyTime = now;
         const idRes = await pywebview.api.identify(dataUrl, "webcam");
+        // Durante a prova de vida, analisa todo frame para não perder o movimento.
+        if (idRes.resultado === "prova_de_vida") state.lastIdentifyTime = 0;
         if (state.mode === "identificacao") applyIdentificationResult(idRes);
       }
     } else {
@@ -891,10 +893,28 @@ function applyIdentificationResult(res) {
   if (res.resultado === "identificado") {
     nameEl.textContent = res.nome;
     metaEl.textContent = `Similaridade: ${(res.similaridade * 100).toFixed(1)}% · ${res.tempo_ms} ms`;
-    accessEl.textContent = "Acesso autorizado";
-    accessEl.className = "ident-result-access ok";
+    // Um arquivo de foto não prova que a pessoa está presente.
+    accessEl.textContent = state.photoMode ? "Comparação por foto, sem prova de vida" : "Acesso autorizado";
+    accessEl.className = state.photoMode ? "ident-result-access" : "ident-result-access ok";
     setHint(`${res.nome} identificado(a).`, "success");
     state.lastIdentColor = COLOR_GOOD;
+  } else if (res.resultado === "prova_de_vida") {
+    nameEl.textContent = "Confirmando presença";
+    metaEl.textContent = "Uma foto não é aceita no lugar da pessoa.";
+    accessEl.textContent = "";
+    accessEl.className = "ident-result-access";
+    setHint({
+      direita: "Vire o rosto para a direita da tela →",
+      esquerda: "← Vire o rosto para a esquerda da tela",
+    }[res.lado] || "Olhe de frente para a câmera.", "info");
+    state.lastIdentColor = COLOR_WARN;
+  } else if (res.resultado === "sem_prova_de_vida") {
+    nameEl.textContent = "Presença não confirmada";
+    metaEl.textContent = "O rosto não virou para o lado pedido a tempo.";
+    accessEl.textContent = "Acesso não autorizado";
+    accessEl.className = "ident-result-access no";
+    setHint("Presença não confirmada. Olhe de frente para tentar de novo.", "error");
+    state.lastIdentColor = COLOR_BAD;
   } else if (res.resultado === "sem_rosto") {
     nameEl.textContent = "Nenhum rosto detectado";
     metaEl.textContent = `${res.tempo_ms} ms`;
@@ -914,7 +934,7 @@ function applyIdentificationResult(res) {
   if (state.mode === "identificacao") {
     drawOverlay(res.bbox, state.lastIdentColor || COLOR_NEUTRAL);
   }
-  refreshLogs();
+  if (res.resultado !== "prova_de_vida") refreshLogs();
 }
 
 // ============================================================

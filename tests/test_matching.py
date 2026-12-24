@@ -20,7 +20,7 @@ import tempfile
 
 import numpy as np
 
-from facial import historico, matching, quality
+from facial import historico, liveness, matching, quality
 
 
 def _random_unit_vector(dim: int, seed: int) -> np.ndarray:
@@ -186,6 +186,37 @@ def run_tests() -> None:
         assert nomes == ["Bruno"], f"histórico deveria manter só Bruno, obtido {nomes}"
         assert historico.remove_person_logs("Ninguém") == 0
         print("[OK] Remover pessoa apaga só as linhas dela do histórico")
+
+        # Teste 13: prova de vida. kps = olho esquerdo, olho direito, nariz
+        def rosto(nariz_x, largura=100.0):
+            return [(0.0, 0.0), (largura, 0.0), (nariz_x, 60.0)]
+
+        def iniciar():
+            check = liveness.LivenessCheck()
+            assert check.update("Ana", base_a, rosto(50), now=0) == "pendente"
+            sinal = 1 if check.side == "direita" else -1
+            return check, rosto(50 + 40 * sinal), rosto(50 - 40 * sinal)
+
+        check, virado, _ = iniciar()
+        assert check.update(None, noisy_a, virado, now=1) == "aprovado"
+        assert check.update("Ana", base_a, rosto(50), now=3) == "aprovado"
+        assert check.update("Bruno", base_b, rosto(50), now=4) == "pendente", "outra pessoa prova de novo"
+
+        check, _, lado_errado = iniciar()
+        assert check.update("Ana", base_a, lado_errado, now=1) == "pendente"
+
+        check, virado, _ = iniciar()
+        assert check.update(None, base_b, virado, now=1) == "pendente", "foto de um, rosto virado de outro"
+
+        check, _, _ = iniciar()
+        for t in range(1, 9):  # foto sendo girada: tudo encolhe junto
+            assert check.update("Ana", base_a, rosto(50 - 4 * t, 100.0 - 8 * t), now=t) == "pendente"
+        assert check.update("Ana", base_a, rosto(50), now=9) == "expirado"
+
+        check, virado, _ = iniciar()
+        check.update("Ana", base_a, virado, now=1)
+        assert check.update("Ana", base_a, rosto(50), now=30) == "pendente", "a prova perde a validade"
+        print("[OK] Prova de vida aceita o rosto virado e recusa foto, lado errado e troca de pessoa")
 
     print("\nTodos os testes de lógica de matching passaram.")
 
