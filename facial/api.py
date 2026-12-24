@@ -25,7 +25,15 @@ import numpy as np
 from facial import quality
 from facial.face_engine import FaceEngine
 from facial.historico import log_identification, read_logs, remove_person_logs
-from facial.matching import DEFAULT_THRESHOLD, enroll, enroll_new, find_best_match, load_db, remove
+from facial.matching import (
+    DEFAULT_THRESHOLD,
+    add_to_existing,
+    enroll_new,
+    find_best_match,
+    load_db,
+    remove,
+    same_person,
+)
 
 APP_VERSION = "v15"
 MODEL_NAME = "buffalo_sc"
@@ -172,7 +180,10 @@ class Api:
         q = quality.assess(frame, bbox, kps)
 
         if embedding is None:
-            log_identification(origem, "sem_rosto", None, None, self.threshold, num_faces, detect_ms)
+            # Na webcam contínua, cena vazia não é tentativa de acesso: gravar
+            # uma linha por segundo escondia as identificações de verdade.
+            if origem != "webcam":
+                log_identification(origem, "sem_rosto", None, None, self.threshold, num_faces, detect_ms)
             return {
                 "resultado": "sem_rosto", "nome": None, "similaridade": None,
                 "tempo_ms": round(detect_ms, 1), "num_faces": num_faces, "bbox": None,
@@ -180,22 +191,26 @@ class Api:
             }
 
         name, score = find_best_match(embedding, threshold=self.threshold)
+        if score < 0:  # banco vazio (-1) ou nada parecido: não há similaridade a mostrar
+            score = None
         t2 = time.perf_counter()
         total_ms = (t2 - t0) * 1000
         resultado = "identificado" if name else "nao_identificado"
         log_identification(origem, resultado, name, score, self.threshold, num_faces, total_ms)
         return {
-            "resultado": resultado, "nome": name, "similaridade": round(float(score), 4),
+            "resultado": resultado, "nome": name, "similaridade": None if score is None else round(score, 4),
             "tempo_ms": round(total_ms, 1), "num_faces": num_faces,
             "bbox": list(bbox) if bbox else None,
             "quality": q,
         }
 
     # ---------------- cadastro guiado (wizard) ----------------
-    def wizard_capture(self, data_url: str) -> dict:
+    def wizard_capture(self, data_url: str, reference: Optional[list] = None) -> dict:
         """Analisa um frame durante o cadastro guiado. Se a qualidade for
         boa o suficiente, devolve o embedding (pra ficar guardado em memória
-        no JS até 'Confirmar cadastro') e uma miniatura do rosto recortado."""
+        no JS até 'Confirmar cadastro') e uma miniatura do rosto recortado.
+        `reference` é a primeira captura do cadastro: rosto diferente dela é
+        recusado na hora, sem esperar a confirmação."""
         if self._engine is None:
             return {"aprovado": False, "erro": self._engine_unavailable()}
         frame = _decode_data_url(data_url)
@@ -205,25 +220,42 @@ class Api:
         q = quality.assess(frame, bbox, kps)
         if not q["aprovado"] or embedding is None:
             return {"aprovado": False, "quality": q, "bbox": list(bbox) if bbox else None}
+        if reference and not same_person([np.array(reference, dtype=float), embedding], self.threshold):
+            return {"aprovado": False, "outra_pessoa": True, "quality": q, "bbox": list(bbox)}
         thumb = _encode_jpeg(cv2.resize(_crop_face(frame, bbox), (128, 128)))
         return {
             "aprovado": True, "quality": q, "bbox": list(bbox),
             "embedding": embedding.astype(float).tolist(), "thumb": thumb,
         }
 
-    def enroll_person(self, name: str, matricula: str, categoria: str, embeddings: list) -> dict:
+    def _enroll_new(
+        self, name: str, matricula: str, categoria: str, embeddings: list, allow_similar: bool
+    ) -> dict:
+        if not allow_similar:
+            # Só avisa, não bloqueia: gêmeos passam do limiar e são pessoas diferentes.
+            for emb in embeddings:
+                similar, _score = find_best_match(emb, threshold=self.threshold)
+                if similar:
+                    return {"ok": False, "erro": "rosto_existente", "pessoa": similar}
+        created = enroll_new(name, embeddings, matricula=(matricula or None), categoria=(categoria or None))
+        return {"ok": True} if created else {"ok": False, "erro": "nome_existente"}
+
+    def enroll_person(
+        self, name: str, matricula: str, categoria: str, embeddings: list, allow_similar: bool = False
+    ) -> dict:
         name = (name or "").strip()
         if not name:
             return {"ok": False, "erro": "nome_vazio"}
         if not embeddings:
             return {"ok": False, "erro": "sem_capturas"}
-        created = enroll_new(
-            name, [np.array(emb, dtype=float) for emb in embeddings],
-            matricula=(matricula or None), categoria=(categoria or None),
-        )
-        return {"ok": True} if created else {"ok": False, "erro": "nome_existente"}
+        embeddings = [np.array(emb, dtype=float) for emb in embeddings]
+        if not same_person(embeddings, self.threshold):
+            return {"ok": False, "erro": "outra_pessoa"}
+        return self._enroll_new(name, matricula, categoria, embeddings, allow_similar)
 
-    def enroll_from_photo(self, name: str, matricula: str, categoria: str, data_url: str) -> dict:
+    def enroll_from_photo(
+        self, name: str, matricula: str, categoria: str, data_url: str, allow_similar: bool = False
+    ) -> dict:
         name = (name or "").strip()
         if not name:
             return {"ok": False, "erro": "nome_vazio"}
@@ -232,13 +264,15 @@ class Api:
         frame = _decode_data_url(data_url)
         if frame is None:
             return {"ok": False, "erro": "frame_invalido"}
-        embedding = self._engine.get_embedding(frame)
+        embedding, bbox, kps, num_faces = self._engine.analyze(frame)
         if embedding is None:
             return {"ok": False, "erro": "sem_rosto"}
-        created = enroll_new(
-            name, [embedding], matricula=(matricula or None), categoria=(categoria or None)
-        )
-        return {"ok": True} if created else {"ok": False, "erro": "nome_existente"}
+        if num_faces > 1:
+            return {"ok": False, "erro": "varios_rostos"}
+        motivos = quality.photo_problems(quality.assess(frame, bbox, kps))
+        if motivos:
+            return {"ok": False, "erro": "qualidade_ruim", "motivos": motivos}
+        return self._enroll_new(name, matricula, categoria, [embedding], allow_similar)
 
     def add_capture(self, name: str, data_url: str) -> dict:
         if self._engine is None:
@@ -249,8 +283,8 @@ class Api:
         embedding = self._engine.get_embedding(frame)
         if embedding is None:
             return {"ok": False, "erro": "sem_rosto"}
-        enroll(name, embedding)
-        return {"ok": True}
+        erro = add_to_existing(name, embedding, self.threshold)
+        return {"ok": False, "erro": erro} if erro else {"ok": True}
 
     # ---------------- pessoas cadastradas ----------------
     def get_people(self) -> list:

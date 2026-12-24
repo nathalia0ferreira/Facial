@@ -130,15 +130,45 @@ def enroll_new(
     Retorna False, sem gravar nada, se o nome já existir: o nome é a chave
     do banco, então aceitar um homônimo misturaria os rostos de duas pessoas
     (e um clique duplo em "Confirmar" duplicaria as capturas).
-    Para somar capturas a alguém já cadastrado, use enroll().
+    Maiúsculas e espaços extras não diferenciam nomes.
+    Para somar capturas a alguém já cadastrado, use add_to_existing().
     """
     with _db_lock:
         db = load_db()
-        if name in db:
+        if _name_key(name) in {_name_key(existing) for existing in db}:
             return False
         _add_embeddings(db, name, embeddings, matricula, categoria)
         save_db(db)
         return True
+
+
+def _name_key(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def add_to_existing(
+    name: str, embedding: np.ndarray, threshold: float = DEFAULT_THRESHOLD
+) -> Optional[str]:
+    """
+    Soma uma captura a quem já está cadastrado. Retorna None se gravou, ou o
+    código do erro. Diferente de enroll(), nunca cria a pessoa (ela pode ter
+    sido removida enquanto a captura esperava) e recusa rosto de outra pessoa.
+    """
+    with _db_lock:
+        db = load_db()
+        if name not in db:
+            return "pessoa_inexistente"
+        stored = db[name]["embeddings"]
+        if not any(cosine_similarity(embedding, np.array(e)) >= threshold for e in stored):
+            return "outra_pessoa"
+        _add_embeddings(db, name, [embedding], None, None)
+        save_db(db)
+        return None
+
+
+def same_person(embeddings: List[np.ndarray], threshold: float = DEFAULT_THRESHOLD) -> bool:
+    """True se todas as capturas são do mesmo rosto que a primeira."""
+    return all(cosine_similarity(embeddings[0], e) >= threshold for e in embeddings[1:])
 
 
 def _add_embeddings(

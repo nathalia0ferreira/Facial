@@ -20,7 +20,7 @@ import tempfile
 
 import numpy as np
 
-from facial import historico, matching
+from facial import historico, matching, quality
 
 
 def _random_unit_vector(dim: int, seed: int) -> np.ndarray:
@@ -117,6 +117,29 @@ def run_tests() -> None:
         db = matching.load_db()
         assert len(db["Nova"]["embeddings"]) == 2, "recusa não pode somar capturas ao registro existente"
         print("[OK] enroll_new recusa nome repetido sem alterar o cadastro existente")
+
+        assert matching.enroll_new("  nova ", [base_b]) is False, "maiúsculas/espaços não criam outra pessoa"
+        print("[OK] Nome repetido é recusado mesmo com maiúsculas ou espaços diferentes")
+
+        # Teste 8b: add_to_existing só soma captura da própria pessoa, e nunca
+        # recria quem foi removido enquanto a captura esperava
+        assert matching.add_to_existing("Nova", base_b) == "outra_pessoa"
+        assert matching.add_to_existing("Removida", base_a) == "pessoa_inexistente"
+        assert matching.add_to_existing("Nova", noisy_a) is None
+        db = matching.load_db()
+        assert list(db) == ["Nova"] and len(db["Nova"]["embeddings"]) == 3
+        print("[OK] add_to_existing recusa outra pessoa e não recria pessoa removida")
+
+        # Teste 8c: capturas de rostos diferentes não formam um cadastro
+        assert matching.same_person([base_a, noisy_a]) is True
+        assert matching.same_person([base_a, noisy_a, base_b]) is False
+        print("[OK] same_person detecta rosto diferente entre as capturas")
+
+        # Teste 8d: critérios que recusam uma foto de cadastro
+        boa = {"iluminacao": ("Boa", 1), "nitidez": ("Regular", 1), "tamanho": ("Grande", 1), "angulo": ("Frontal", 1)}
+        assert quality.photo_problems(boa) == []
+        assert quality.photo_problems({**boa, "nitidez": ("Ruim", 1), "angulo": ("Lateral", 1)}) == ["nitidez", "angulo"]
+        print("[OK] Foto ruim é recusada com os motivos")
 
         # Teste 9: gravação atômica não deixa o arquivo temporário para trás
         assert not os.path.exists(matching.DB_PATH + ".tmp"), "arquivo .tmp sobrou após save_db"

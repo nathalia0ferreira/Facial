@@ -91,7 +91,7 @@ def assess(frame: np.ndarray, bbox, kps) -> dict:
     detectado no frame.
     """
     if bbox is None:
-        vazio = ("—", None)
+        vazio = ("-", None)
         return {
             "iluminacao": vazio,
             "enquadramento": vazio,
@@ -131,3 +131,18 @@ def assess(frame: np.ndarray, bbox, kps) -> dict:
         "angulo": angulo,
         "aprovado": aprovado,
     }
+
+
+def photo_problems(q: dict) -> List[str]:
+    """
+    Critérios de assess() que impedem cadastrar por foto. Mais tolerante que o
+    cadastro pela webcam: numa foto pronta não dá para pedir que a pessoa se
+    centralize ou se afaste, e isso não prejudica o reconhecimento.
+    """
+    reprovados = {
+        "iluminacao": ("Ruim",),
+        "nitidez": ("Ruim",),
+        "tamanho": ("Pequeno",),
+        "angulo": ("Lateral", "Indefinido"),
+    }
+    return [criterio for criterio, rotulos in reprovados.items() if q[criterio][0] in rotulos]
